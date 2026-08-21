@@ -6,6 +6,9 @@
 <title>Road Sense — learn to drive</title>
 <style>
   :root{
+    /* 1 unit = 1% of the STAGE's short edge, set by fitStage(). Falls back to
+       viewport vmin so the file still renders before the first fit. */
+    --u:1vmin;
     --bg:#0b0d12; --ink:#e8eaf2; --muted:#98a0b6;
     --good:#43d17c; --bad:#ff5f57; --warn:#f7b955; --accent:#7aa2f7;
     --panel:rgba(12,14,20,.95); --line:#2a2f3f;
@@ -15,7 +18,7 @@
     font:16px/1.4 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     user-select:none;-webkit-user-select:none;touch-action:manipulation}
   #fit{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-  #stage{position:relative;background:#0f1218;overflow:hidden;
+  #stage{position:relative;background:#0f1218;overflow:hidden;touch-action:none;
     box-shadow:0 0 0 1px var(--line),0 24px 60px rgba(0,0,0,.6)}
   canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 
@@ -23,14 +26,14 @@
     justify-content:space-between;align-items:flex-start;gap:2%;pointer-events:none;
     font-variant-numeric:tabular-nums}
   .chip{background:rgba(10,12,18,.72);border:1px solid var(--line);border-radius:8px;
-    padding:.35em .6em;font-size:3.1vmin;line-height:1.25}
+    padding:.35em .6em;font-size:calc(var(--u)*3.1);line-height:1.25}
   .chip b{font-size:1.25em;font-weight:700}
   .chip small{display:block;color:var(--muted);font-size:.72em;letter-spacing:.08em;
     text-transform:uppercase}
-  #hud .chip{font-size:2.7vmin}
+  #hud .chip{font-size:max(calc(var(--u)*2.7),11px)}
   .hudbtns{display:flex;flex-direction:column;gap:.35em}
-  #btnReset,#btnPause{pointer-events:auto;background:rgba(10,12,18,.78);color:var(--ink);
-    border:1px solid var(--line);border-radius:8px;padding:.45em .6em;font-size:2.6vmin;
+  #btnReset,#btnPause,#btnExitOly{pointer-events:auto;min-height:44px;background:rgba(10,12,18,.78);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:.45em .7em;font-size:max(calc(var(--u)*2.6),11px);
     font-family:inherit;cursor:pointer;white-space:nowrap}
   #cTime.low{border-color:var(--bad)} #cTime.low b{color:var(--bad)}
 
@@ -39,21 +42,27 @@
     background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;
     padding:.7em .8em;margin:.2em 0}
   .row{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;justify-content:center}
-  .row .lbl{font-size:2.6vmin;color:var(--muted);min-width:5.5em;text-align:left}
+  .row .lbl{font-size:calc(var(--u)*2.6);color:var(--muted);min-width:5.5em;text-align:left}
   .opt{background:rgba(18,21,30,.9);color:var(--ink);border:1px solid var(--line);
-    border-radius:8px;padding:.45em .9em;font-size:2.7vmin;font-family:inherit;cursor:pointer}
+    border-radius:8px;padding:.45em .9em;font-size:calc(var(--u)*2.7);font-family:inherit;cursor:pointer}
   .opt.sel{background:#1d2a1f;border-color:var(--good);color:var(--good)}
   #npubIn{flex:1 1 12em;min-width:9em;background:#0e1118;color:var(--ink);
     border:1px solid var(--line);border-radius:8px;padding:.45em .6em;
-    font-size:2.5vmin;font-family:ui-monospace,monospace}
-  #who{font-size:2.4vmin;color:var(--muted)}
+    font-size:calc(var(--u)*2.5);font-family:ui-monospace,monospace}
+  #who{font-size:calc(var(--u)*2.4);color:var(--muted)}
 
+  /* Centred cluster, not edge-to-edge. `space-between` pinned laneL against the
+     left wall — the worst target for a one-handed thumb, and close enough to the
+     bezel for a palm to brush it. Centring pulls each outer pad ~24px inward on a
+     390px stage. The pads are the BACKUP for lane changes (swipe works anywhere on
+     the road and needs no reach), so being visible matters more than being close. */
   #pedals{position:absolute;left:0;right:0;bottom:13.5%;display:flex;
-    justify-content:space-between;gap:1.5%;padding:0 2.5%;pointer-events:none}
+    justify-content:center;gap:1.5%;padding:0 2.5%;pointer-events:none}
   .ped{pointer-events:auto;width:24%;aspect-ratio:1/.62;border-radius:12px;
-    font:700 3.1vmin/1 inherit;font-family:inherit;letter-spacing:.08em;
+    font-weight:700;font-size:max(calc(var(--u)*3.1),12px);line-height:1;
+    font-family:inherit;letter-spacing:.08em;min-height:44px;
     border:1px solid var(--line);cursor:pointer;color:var(--ink)}
-  .ped.lane{width:15%;font-size:4vmin;background:rgba(24,28,40,.9)}
+  .ped.lane{width:15%;font-size:calc(var(--u)*4);background:rgba(24,28,40,.9)}
   .ped.gas{background:rgba(28,54,36,.86);border-color:#2f6b45}
   .ped.brake{background:rgba(56,26,28,.86);border-color:#7d3a3c}
   .ped.held{filter:brightness(1.7)}
@@ -63,71 +72,116 @@
   .abtn{flex:1 1 0;max-width:19%;aspect-ratio:1/.82;background:rgba(18,21,30,.9);
     border:1px solid var(--line);border-radius:10px;color:var(--muted);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
-    gap:.2em;font-size:2.5vmin;font-family:inherit;cursor:pointer;padding:0}
-  .abtn .ico{font-size:4.4vmin;line-height:1}
+    gap:.2em;font-size:max(calc(var(--u)*2.5),10px);font-family:inherit;cursor:pointer;
+    padding:0;min-height:44px}
+  .abtn .ico{font-size:calc(var(--u)*4.4);line-height:1}
   .abtn.on{background:#1d2a1f;color:var(--good);border-color:var(--good)}
 
   .screen{position:absolute;inset:0;background:var(--panel);display:flex;
     flex-direction:column;align-items:center;justify-content:flex-start;
-    padding:5% 6%;text-align:center;gap:.5em;overflow-y:auto}
+    padding:5% 6%;text-align:center;gap:.5em;overflow-y:auto;touch-action:pan-y;
+    -webkit-overflow-scrolling:touch}
   .screen.hidden{display:none}
-  .screen h1{margin:0;font-size:6vmin}
-  .screen h2{margin:.2em 0 0;font-size:3.6vmin;color:var(--muted);font-weight:600}
-  .screen p{margin:0;color:var(--muted);font-size:2.9vmin;max-width:36em}
-  .big{font-size:14vmin;font-weight:800;line-height:1}
-  .verdict{font-size:4.6vmin;font-weight:800;letter-spacing:.06em}
+  /* Olympics-mode controls are in the markup but hidden unless the hub sent us here. */
+  .hidden{display:none !important}
+  #olyBanner{width:100%;max-width:34em;text-align:left;font-size:calc(var(--u)*2.5);margin:.3em 0;
+    padding:.5em .7em;border-radius:8px;border:1px solid var(--accent);
+    background:rgba(122,162,247,.10);line-height:1.4}
+  #olyBanner b{color:var(--accent)}
+  #olyBanner.bad{border-color:var(--warn);background:rgba(255,190,80,.08)}
+  #btnExitOly{white-space:nowrap}
+  #eZap{width:100%;max-width:34em;text-align:left;margin:.3em 0;padding:.55em .7em;
+    border-radius:10px;border:1px solid var(--warn);background:rgba(247,185,85,.08)}
+  #eZap .zaptop{display:flex;align-items:baseline;gap:.5em;flex-wrap:wrap;
+    font-size:max(calc(var(--u)*2.6),11px)}
+  #eZap .zaptop b{color:var(--warn);font-size:1.15em}
+  #eZap .zapopt{color:var(--muted);font-size:.9em;margin-left:auto}
+  #eZap .zaprow{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;margin-top:.45em}
+  #btnZap{background:rgba(247,185,85,.16);border-color:var(--warn);color:var(--warn);
+    text-decoration:none;font-weight:700;min-height:44px;display:inline-flex;
+    align-items:center}
+  .zapaddr{font-family:ui-monospace,monospace;font-size:max(calc(var(--u)*2.4),10px);
+    color:var(--ink);user-select:text;-webkit-user-select:text;
+    background:rgba(0,0,0,.28);border-radius:6px;padding:.35em .5em}
+  #btnZapCopy{min-height:44px}
+  #zapNote{margin-top:.35em}
+  #eLabel.crashed{color:var(--bad);font-weight:800;letter-spacing:.14em;
+    font-size:max(calc(var(--u)*6.4),22px)}
+  .ver{font-size:max(calc(var(--u)*2.2),9px);color:var(--muted);font-weight:400;
+    letter-spacing:.08em;vertical-align:super;margin-left:.4em;opacity:.75}
+  /* Below a ~362px stage the 44px floors on #pedals and #actions would overlap
+     (0.024W + 44 > 0.135H). Only reachable in landscape on a small phone. */
+  #stage.tight #pedals{bottom:24%}
+  #rotateHint{width:100%;max-width:34em;text-align:left;margin:.3em 0;padding:.6em .8em;
+    border-radius:8px;border:1px solid var(--warn);background:rgba(247,185,85,.10);
+    color:var(--warn);font-size:max(calc(var(--u)*2.7),12px);line-height:1.4}
+  details.more{width:100%;max-width:34em;text-align:left;margin:.15em 0;
+    border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03)}
+  details.more>summary{cursor:pointer;list-style:none;padding:.7em .8em;min-height:44px;
+    display:flex;align-items:center;gap:.5em;font-weight:600;color:var(--accent);
+    font-size:max(calc(var(--u)*2.8),12px)}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::after{content:'\25be';margin-left:auto}
+  details.more[open]>summary::after{content:'\25b4'}
+  details.more>.body{padding:0 .8em .8em;display:flex;flex-direction:column;
+    align-items:center;gap:.5em}
+  .screen h1{margin:0;font-size:calc(var(--u)*6)}
+  .screen h2{margin:.2em 0 0;font-size:calc(var(--u)*3.6);color:var(--muted);font-weight:600}
+  .screen p{margin:0;color:var(--muted);font-size:calc(var(--u)*2.9);max-width:36em}
+  .big{font-size:calc(var(--u)*14);font-weight:800;line-height:1}
+  .verdict{font-size:calc(var(--u)*4.6);font-weight:800;letter-spacing:.06em}
   .verdict.pass{color:var(--good)} .verdict.fail{color:var(--bad)}
   .btn{margin:.5em 0;background:var(--accent);color:#0b0d12;border:0;border-radius:10px;
-    padding:.7em 1.6em;font-size:3.4vmin;font-weight:700;font-family:inherit;cursor:pointer;
+    padding:.7em 1.6em;font-size:calc(var(--u)*3.4);font-weight:700;font-family:inherit;cursor:pointer;
     position:sticky;bottom:0}
-  table.bd{width:100%;max-width:30em;border-collapse:collapse;font-size:2.9vmin}
+  table.bd{width:100%;max-width:30em;border-collapse:collapse;font-size:calc(var(--u)*2.9)}
   table.bd td{padding:.32em .2em;border-bottom:1px solid var(--line);text-align:left;color:var(--muted)}
   table.bd td:last-child{text-align:right;color:var(--ink)}
   .keys{display:flex;gap:1.2em;flex-wrap:wrap;justify-content:center;color:var(--muted);
-    font-size:2.7vmin}
+    font-size:calc(var(--u)*2.7)}
   #legend{width:100%;max-width:40em;display:grid;
     grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:.45em .8em;margin:.2em 0}
   .lg{display:flex;align-items:center;gap:.55em;text-align:left;
     background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;
     padding:.4em .5em}
   .lg canvas{width:34px;height:34px;flex:0 0 34px}
-  .lg .nm{font-size:2.4vmin;font-weight:700;line-height:1.15}
-  .lg .rl{font-size:2.2vmin;color:var(--muted);line-height:1.2}
+  .lg .nm{font-size:calc(var(--u)*2.4);font-weight:700;line-height:1.15}
+  .lg .rl{font-size:calc(var(--u)*2.2);color:var(--muted);line-height:1.2}
   .gsline{width:100%;max-width:34em;display:flex;align-items:baseline;gap:.6em;
-    justify-content:space-between;font-size:2.6vmin;color:var(--muted);
+    justify-content:space-between;font-size:calc(var(--u)*2.6);color:var(--muted);
     border:1px solid var(--accent);border-radius:8px;padding:.4em .7em;margin:.2em 0}
-  .gsline b{font-size:5vmin;color:var(--accent);font-variant-numeric:tabular-nums}
+  .gsline b{font-size:calc(var(--u)*5);color:var(--accent);font-variant-numeric:tabular-nums}
   .gsline a{color:var(--accent);text-decoration:none}
-  .pub{width:100%;max-width:34em;text-align:left;font-size:2.4vmin;margin:.2em 0;
+  .pub{width:100%;max-width:34em;text-align:left;font-size:calc(var(--u)*2.4);margin:.2em 0;
     padding:.4em .6em;border-radius:8px;border:1px solid var(--line);
     display:flex;gap:.6em;align-items:center;justify-content:space-between}
   .pub.idle{color:var(--muted)}
   .pub.busy{color:var(--accent);border-color:var(--accent)}
   .pub.ok{color:var(--good);border-color:var(--good)}
   .pub.fail{color:var(--bad);border-color:var(--bad)}
-  .warn-note{font-size:2.2vmin;color:var(--warn);text-align:left;line-height:1.35}
+  .warn-note{font-size:calc(var(--u)*2.2);color:var(--warn);text-align:left;line-height:1.35}
   #sGamestr,#eGamestr{width:100%;max-width:34em;text-align:left;margin:.2em 0}
   #board{width:100%;max-width:34em;text-align:left;margin:.1em 0}
-  .bdHead{font-size:2.6vmin;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  .bdHead{font-size:calc(var(--u)*2.6);font-weight:700;letter-spacing:.06em;text-transform:uppercase;
     color:var(--accent);margin-bottom:.25em}
-  .bdNote{font-size:2.2vmin;color:var(--muted);margin-bottom:.35em}
-  .bdRow{display:flex;gap:.5em;align-items:baseline;font-size:2.4vmin;
+  .bdNote{font-size:calc(var(--u)*2.2);color:var(--muted);margin-bottom:.35em}
+  .bdRow{display:flex;gap:.5em;align-items:baseline;font-size:calc(var(--u)*2.4);
     padding:.28em .5em;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:.2em}
   .bdRow.me{background:rgba(122,162,247,.14);border-left:3px solid var(--accent)}
   .bdRow .pos{width:1.6em;color:var(--muted)}
-  .bdRow .nm{flex:1 1 auto;font-family:ui-monospace,monospace;font-size:2.2vmin;
+  .bdRow .nm{flex:1 1 auto;font-family:ui-monospace,monospace;font-size:calc(var(--u)*2.2);
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bdRow .sc{font-variant-numeric:tabular-nums;font-weight:700}
   .bdRow .tm{font-variant-numeric:tabular-nums;color:var(--muted);width:4.2em;text-align:right}
   #eLost{width:100%;max-width:34em;text-align:left;margin:.3em 0}
-  .lostHead{font-size:2.8vmin;font-weight:700;margin:.4em 0 .3em}
-  .lostRow{display:flex;justify-content:space-between;gap:.8em;font-size:2.4vmin;
+  .lostHead{font-size:calc(var(--u)*2.8);font-weight:700;margin:.4em 0 .3em}
+  .lostRow{display:flex;justify-content:space-between;gap:.8em;font-size:calc(var(--u)*2.4);
     padding:.3em .5em;border-left:3px solid var(--bad);background:rgba(255,95,87,.07);
     border-radius:0 6px 6px 0;margin-bottom:.25em}
   .lostRow .ln{font-weight:600;flex:0 0 auto}
   .lostRow .lw{color:var(--muted);text-align:right}
-  .lostTip{font-size:2.5vmin;color:var(--warn);margin-top:.4em;font-weight:600}
-  .lgcat{grid-column:1/-1;text-align:left;font-size:2.3vmin;letter-spacing:.12em;
+  .lostTip{font-size:calc(var(--u)*2.5);color:var(--warn);margin-top:.4em;font-weight:600}
+  .lgcat{grid-column:1/-1;text-align:left;font-size:calc(var(--u)*2.3);letter-spacing:.12em;
     text-transform:uppercase;color:var(--accent);margin-top:.3em}
 </style>
 </head>
@@ -142,7 +196,7 @@
     <div class="chip" id="cTime"><small>Time</small><b id="hTime">4:00</b></div>
     <div class="hudbtns">
       <button id="btnPause">❚❚ Pause</button>
-      <button id="btnReset">↺ Restart</button>
+      <button id="btnExitOly" class="hidden">↩ Exit to Olympics</button>
     </div>
   </div>
 
@@ -151,7 +205,6 @@
     <button class="abtn" data-act="indR"><span class="ico">▶</span>Sig R</button>
     <button class="abtn" data-act="lights"><span class="ico">☀</span>Lights</button>
     <button class="abtn" data-act="wipers"><span class="ico">≋</span>Wipers</button>
-    <button class="abtn" data-act="horn"><span class="ico">⌇</span>Horn</button>
   </div>
 
   <div id="pedals">
@@ -162,8 +215,10 @@
   </div>
 
   <div class="screen" id="scStart">
-    <h1>Road Sense</h1>
+    <h1>Road Sense<span class="ver" id="verTag"></span></h1>
     <h2>A driving lesson you can fail. 50 cues, one point each.</h2>
+    <div id="olyBanner" class="hidden"></div>
+    <div id="rotateHint" class="hidden">↻ <b>Turn your phone upright.</b> The road is taller than it is wide — sideways you get about a third of the screen and the pedals crowd the controls.</div>
     <div class="setup">
       <div class="row">
         <span class="lbl">Vehicle</span>
@@ -189,42 +244,47 @@
         disk and is never sent anywhere, but a pasted key is always a risk.</div>
     </div>
 
-    <p style="font-size:2.5vmin">Signed-in runs publish a <b>0–1000</b> score to the
-       Vibecamp Olympics board at
-       <a href="https://bitcoinvibe.camp/x/" target="_blank" rel="noopener"
-          style="color:var(--accent)">bitcoinvibe.camp/x</a>.</p>
-    <div id="sGamestr"></div>
-
-    <div id="board"></div>
-
-    <h2>Controls</h2>
-    <div class="keys">
-      <span><b>↑</b> throttle</span><span><b>↓</b> brake</span><span><b>← →</b> lane</span>
-      <span><b>A</b> signal L</span><span><b>D</b> signal R</span>
-      <span><b>W</b> lights</span><span><b>S</b> wipers</span><span><b>H</b> horn</span>
-      <span><b>1–5</b> same, in order</span>
-      <span><b>Esc</b> pause</span>
-    </div>
-    <p style="font-size:2.6vmin">On a phone: <b>swipe left or right</b> anywhere on the road
-       to change lane, or use the <b>◀ ▶</b> pads. Hold <b>GAS</b> / <b>BRAKE</b>. Every
-       vehicle control has its own button above the pads.</p>
-
-    <p>This is a teaching tool first. You are scored the way an examiner would score you:
-       on reading signs, anticipating hazards, and holding a safe speed. Crashing ends the
-       lesson.</p>
-    <h2>The rules you're being marked on</h2>
-    <p style="font-size:2.6vmin">Open road is <b>80 km/h</b>. Zones are shaded stretches —
-       get under the posted limit and <b>hold it to the far end</b>. The required speed is
-       printed on the sign, on the road, and on the banner while you're in the zone. At a
-       stop line, come to a <b>complete stop inside the box</b>. When the road narrows, be
-       in the outer lane before it does.</p>
-    <div id="legend"></div>
     <button class="btn" id="btnStart">Start the lesson</button>
+    <p style="font-size:calc(var(--u)*2.8)"><b>Swipe left or right</b> on the road to change
+       lane. Hold <b>BRAKE</b>. Tap <b>GAS</b> once to drive — tap again to coast.</p>
+
+    <details class="more"><summary>What you're marked on</summary><div class="body">
+      <p>This is a teaching tool first. You are scored the way an examiner would score you:
+         on reading signs, anticipating hazards, and holding a safe speed. Crashing ends the
+         lesson.</p>
+      <p style="font-size:calc(var(--u)*2.6)">Open road is <b>80 km/h</b>. Zones are shaded
+         stretches — get under the posted limit and <b>hold it to the far end</b>. The required
+         speed is printed on the sign, on the road, and on the banner while you're in the zone.
+         At a stop line, come to a <b>complete stop inside the box</b>. When the road narrows,
+         be in the outer lane before it does.</p>
+      <div id="legend"></div>
+    </div></details>
+
+    <details class="more"><summary>Keyboard controls</summary><div class="body">
+      <div class="keys">
+        <span><b>↑</b> throttle</span><span><b>↓</b> brake</span><span><b>← →</b> lane</span>
+        <span><b>A</b> signal L</span><span><b>D</b> signal R</span>
+        <span><b>W</b> lights</span><span><b>S</b> wipers</span>
+        <span><b>1–4</b> same, in order</span>
+        <span><b>Esc</b> pause</span>
+      </div>
+    </div></details>
+
+    <details class="more" id="dBoard"><summary>Olympics board and your past runs</summary><div class="body">
+      <p style="font-size:calc(var(--u)*2.5)">Signed-in runs publish a <b>0–1000</b> score to
+         the Vibecamp Olympics board at
+         <a href="https://bitcoinvibe.camp/x/" target="_blank" rel="noopener"
+            style="color:var(--accent)">bitcoinvibe.camp/x</a>.</p>
+      <div id="sGamestr"></div>
+      <div id="board"></div>
+    </div></details>
+
   </div>
 
   <div class="screen hidden" id="scPause">
     <h1>Paused</h1><p>Nothing expired while you were away.</p>
     <button class="btn" id="btnResume">Resume</button>
+    <button class="opt" id="btnReset">↺ Start the run over</button>
   </div>
 
   <div class="screen hidden" id="scEnd">
@@ -239,11 +299,26 @@
       <b id="eGamestrScore">—</b>
       <a href="https://bitcoinvibe.camp/x/" target="_blank" rel="noopener">Olympics board ↗</a>
     </div>
+    <div id="eZap">
+      <div class="zaptop">
+        <span>Built this driving lesson for you.</span>
+        <b>21 sats</b>
+        <span class="zapopt">entirely optional</span>
+      </div>
+      <div class="zaprow">
+        <a class="opt" id="btnZap" rel="noopener">⚡ Zap the creator</a>
+        <code class="zapaddr" id="zapAddr"></code>
+        <button class="opt" id="btnZapCopy">Copy</button>
+      </div>
+      <div class="bdNote" id="zapNote"></div>
+    </div>
+
     <div id="ePub" class="pub idle"></div>
     <div id="eLost"></div>
     <div id="eBoard"></div>
     <div id="eGamestr"></div>
-    <p id="eRank" style="font-size:2.5vmin"></p>
+    <p id="eRank" style="font-size:calc(var(--u)*2.5)"></p>
+    <button class="btn hidden" id="btnReturnOly">↩ Return to Olympics</button>
     <button class="btn" id="btnAgain">Drive again</button>
   </div>
 </div></div>
@@ -302,7 +377,10 @@ const CONFIG = {
   segMin: 2600, segMax: 4200,
   taper: 300,           // length of the narrowing/widening taper
 
-  trafficGap: [1500, 2900],
+  controlMaxOn: 10,      // seconds any indicator, light or wiper may stay on
+  offRoadLimit: 3,       // attempts to steer off the road, in quick succession
+  offRoadWindow: 5,      // seconds; scattered mistakes do not accumulate
+  trafficGap: [900, 1900],   // tighter than the old [1500,2900]: more cars to pass
   oncomingGap: [1300, 2500],
   trafficSpeed: [42, 76],   // varied, but never so slow that closing on one
                             // from 80 km/h outruns the road you can see
@@ -344,16 +422,6 @@ const CUE_LIBRARY = [
   { id:'lim40', limit:40, cat:'sign', kind:'sign', face:'redring', pict:'40',
     label:'Speed limit 40', hud:'MAX 40',
     rule:'Be at 40 km/h or less.', ok:g => g.player.speed <= 40 },
-
-  { id:'noHorn', cat:'sign', kind:'sign', face:'redring', pict:'horn',
-    label:'No sounding horn', hud:'QUIET ZONE',
-    rule:'Do not use the horn here.', ok:g => !g.controls.hornRecent },
-
-  /* ---- warnings ---------------------------------------------------- */
-  { id:'narrows', cat:'warn', kind:'sign', face:'triangle', pict:'narrow',
-    label:'Road narrows', hud:'NARROWS — KEEP RIGHT',
-    rule:'Move to the outer lane before the road loses a lane.',
-    ok:g => g.player.slot === 0 },
 
   { id:'signals', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'signals',
     label:'Traffic signals ahead', hud:'SIGNALS 40',
@@ -427,16 +495,22 @@ const CUE_LIBRARY = [
     ok:g => g.player.slot !== g.cue.slot },
 
   { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'personroad', crash:true,
-    crashUnless:g => g.player.speed <= 20,
-    label:'Person in the road', hud:'PERSON AHEAD',
-    rule:'Slow to 20 km/h or less. Hitting them ends the lesson.',
-    ok:g => g.player.speed <= 20 },
+    crashUnless:g => g.player.speed <= 30,
+    label:'Person in the road', hud:'PERSON AHEAD — BRAKE TO 30',
+    rule:'Slow to 30 km/h or less. Hitting them ends the lesson.',
+    ok:g => g.player.speed <= 30 },
 
+  /* openDist 1080, not the default 720. The target is 30 km/h (raised from 20 on
+     2026-08-20): braking 80 -> 30 takes 1.56s and covers 533px. At 80km/h the
+     world moves 496px/s, so the default 720 would leave (720-533)/496 = 0.38s of
+     reaction. 1080 leaves 1.10s — enough for a human, still short enough that you
+     have to be reading the road rather than reacting to it. */
   { id:'child', cat:'hazard', kind:'hazard', pict:'child', crash:true, running:true,
-    crashUnless:g => g.player.speed <= 20,
-    label:'Child runs into the road', hud:'CHILD!',
-    rule:'No warning sign. Brake to 20 km/h or less the moment you see them.',
-    ok:g => g.player.speed <= 20 },
+    openDist:1080,
+    crashUnless:g => g.player.speed <= 30,
+    label:'Child runs into the road', hud:'CHILD — BRAKE TO 30',
+    rule:'No warning sign. Brake to 30 km/h or less the moment you see them.',
+    ok:g => g.player.speed <= 30 },
 
   /* ---- vehicle controls -------------------------------------------- */
   { id:'tunnel', cat:'action', kind:'sign', face:'blue', pict:'tunnel', act:'lights',
@@ -454,7 +528,7 @@ const CAT_LABEL = { sign:'Signs', warn:'Warnings', zone:'Zones', hazard:'Hazards
 // physically unavoidable, so those are kept off narrow road.
 // Anything you can only answer by changing lane is unfair on a single-lane road,
 // where there is nowhere to go. Those cues are kept to two-lane stretches.
-const NEEDS_TWO_LANES = new Set(['narrows','stopped','cones',
+const NEEDS_TWO_LANES = new Set(['stopped','cones',
                                  'pothole','pedestrian','child']);
 
 function pressedIn(g, act){ return g.cue.firstAct === act; }
@@ -508,9 +582,10 @@ function newState(){
   return {
     t: 0, phase: 'start',
     player: { worldY: 0, slot: 0, slotFrom: 0, slotT: 1, speed: 0,
-              offRoad: 0, wrongWay: 0, stalled: 0, moved: false, prevLanesEach: 2 },
+              offRoad: 0, wrongWay: 0, stalled: 0, moved: false, prevLanesEach: 2,
+              offRoadTries: 0, lastOffRoadAt: -99 },
     controls: { indL:false, indR:false, lights:false, wipers:false, horn:false,
-                hornAt:-99, lastPress:{},
+                hornAt:-99, lastPress:{}, onAt:{},
                 get hornRecent(){ return G && (G.t - this.hornAt) < 2.5; } },
     segments: [{ y0: -2000, lanesEach: 2 }],
     nextSegY: 3000,
@@ -534,8 +609,8 @@ addEventListener('keydown', e => {
   if (k === 'ArrowUp')    { held.up = true;   e.preventDefault(); }
   if (k === 'ArrowDown')  { held.down = true; e.preventDefault(); }
   // WASD drives the vehicle's controls, arrows drive the car itself.
-  const map = { 'a':'indL', 'd':'indR', 'w':'lights', 's':'wipers', 'h':'horn',
-                '1':'indL', '2':'indR', '3':'lights', '4':'wipers', '5':'horn' };
+  const map = { 'a':'indL', 'd':'indR', 'w':'lights', 's':'wipers',
+                '1':'indL', '2':'indR', '3':'lights', '4':'wipers' };
   if (map[k.toLowerCase()]) { press(map[k.toLowerCase()]); e.preventDefault(); }
   if ((k === 'Enter' || k === ' ') && (G.phase === 'start' || G.phase === 'over')) {
     restart(); e.preventDefault();
@@ -587,10 +662,25 @@ function pedal(el, set){
   ['pointerup','pointerleave','pointercancel'].forEach(t => el.addEventListener(t, off));
   return off;
 }
-const releaseBrake = pedal(document.getElementById('pedBrake'), v => brakeTouch = v);
-const releaseGas   = pedal(document.getElementById('pedGas'),   v => gasTouch   = v);
-addEventListener('pointerup',     () => { releaseBrake(); releaseGas(); });
-addEventListener('pointercancel', () => { releaseBrake(); releaseGas(); });
+/* GAS latches (2026-08-20). A four-minute thumb-hold on a pad that releases on
+   pointerleave is the top reason a phone run ends early: the thumb drifts, the
+   throttle cuts, and nothing says so. Tap to engage, tap again — or touch BRAKE
+   — to release. Only how gasTouch is set changes: no physics, no scoring, no
+   change to what any cue expects. The keyboard stays hold-to-go. */
+function latchPedal(el, set){
+  let on = false;
+  const apply = v => { on = v; set(v); el.classList.toggle('held', v); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); apply(!on); });
+  ['pointerup','pointercancel'].forEach(t =>
+    el.addEventListener(t, e => { if (e && e.cancelable) e.preventDefault(); }));
+  return () => apply(false);
+}
+const releaseGas   = latchPedal(document.getElementById('pedGas'), v => gasTouch = v);
+const releaseBrake = pedal(document.getElementById('pedBrake'),
+                           v => { brakeTouch = v; if (v) releaseGas(); });
+// only BRAKE is released by lifting anywhere; GAS is latched and stays put
+addEventListener('pointerup',     () => { releaseBrake(); });
+addEventListener('pointercancel', () => { releaseBrake(); });
 document.querySelectorAll('.abtn').forEach(b =>
   b.addEventListener('click', () => press(b.dataset.act)));
 
@@ -615,6 +705,9 @@ function press(act){
   if (act === 'indR')   { c.indR = !c.indR; if (c.indR) c.indL = false; }
   if (act === 'lights') c.lights = !c.lights;
   if (act === 'wipers') c.wipers = !c.wipers;
+  // stamp the moment anything came on, so the 10-second cap can find it
+  for (const k of ['indL','indR','lights','wipers']) if (c[k] && !c.onAt[k]) c.onAt[k] = G.t;
+  for (const k of ['indL','indR','lights','wipers']) if (!c[k]) c.onAt[k] = 0;
   if (act === 'horn')   { c.horn = true; c.hornAt = G.t; }
   syncButtons();
 }
@@ -633,8 +726,21 @@ function changeLane(dir){
   if (p.slotT < 1) return;
   const r = roadAt(p.worldY);
   const target = p.slot + dir;
-  if (target < 0) { p.offRoad = 0.35; fault('Left the tarmac'); return; }
-  if (target > r.laneCount - 1) { p.offRoad = 0.35; fault('Off the far side of the road'); return; }
+  /* Steering at the edge once is a mistake. Doing it repeatedly is a decision,
+     and a driving trainer should not let you grind the verge for four minutes.
+     The window resets, so three scattered errors across a run are still just
+     three faults — it takes CONFIG.offRoadLimit attempts in quick succession. */
+  if (target < 0 || target > r.laneCount - 1) {
+    p.offRoad = 0.35;
+    if (G.t - p.lastOffRoadAt > CONFIG.offRoadWindow) p.offRoadTries = 0;
+    p.lastOffRoadAt = G.t;
+    p.offRoadTries++;
+    if (p.offRoadTries >= CONFIG.offRoadLimit) return crash('Drove off the road');
+    if (p.offRoadTries === CONFIG.offRoadLimit - 1)
+      flash('Stay on the road — once more ends the run', '#ff5f57');
+    else fault(target < 0 ? 'Left the tarmac' : 'Off the far side of the road');
+    return;
+  }
   p.slotFrom = p.slot; p.slot = target; p.slotT = 0;
   if (isOncomingSlot(target, p.worldY) && !isOncomingSlot(p.slotFrom, p.worldY))
     fault('Crossed the centre line');
@@ -645,9 +751,12 @@ function extendRoad(){
   const p = G.player;
   while (G.nextSegY < p.worldY + 9000) {
     const last = G.segments[G.segments.length - 1];
-    // 70% two lanes each way, 30% one — and never two narrow stretches in a row
-    let lanesEach = Math.random() < CONFIG.twoLaneChance ? 2 : 1;
-    if (last.lanesEach === 1) lanesEach = 2;
+    /* Constant two lanes each way (2026-08-20, Norman). The road used to drop to
+       one lane and merge you across, which fired a penalty message for something
+       the road did to you rather than something you did wrong. The narrows cue
+       went with it; there is now nothing to merge into and nothing to warn about. */
+    const lanesEach = 2;
+    void last;
     G.segments.push({ y0: G.nextSegY, lanesEach });
     G.nextSegY += CONFIG.segMin + Math.random() * (CONFIG.segMax - CONFIG.segMin);
   }
@@ -789,16 +898,10 @@ function update(dt){
   if (p.slotT < 1) p.slotT = Math.min(1, p.slotT + dt / 0.2);
   if (p.offRoad > 0) p.offRoad = Math.max(0, p.offRoad - dt);
 
-  /* The road can take a lane away underneath you. When it does, you get merged
-     into the surviving lane rather than dumped into oncoming traffic — but it
-     costs you a fault, because a "road narrows" warning is painted well before
-     every taper and you should have moved over yourself. */
+  /* Lane count is constant now, so no merge and no message. The clamp stays as
+     a cheap guard in case a segment ever varies again — silent either way. */
   const r = roadAt(p.worldY);
   if (p.slot > r.laneCount - 1) { p.slot = r.laneCount - 1; p.slotFrom = p.slot; p.slotT = 1; }
-  if (r.lanesEach < p.prevLanesEach && p.slot > r.lanesEach - 1) {
-    p.slot = r.lanesEach - 1; p.slotFrom = p.slot; p.slotT = 1;
-    fault('Road narrowed — you should have merged right earlier');
-  }
   p.prevLanesEach = r.lanesEach;
 
   /* wrong side of the road */
@@ -917,6 +1020,24 @@ function update(dt){
     G.controls.wipers = false;
     flash('Out of the rain — wipers off', '#7aa2f7');
   }
+
+  /* Nothing stays switched on for more than CONFIG.controlMaxOn seconds. A real
+     driver cancels; here the section that needed it has always passed by then,
+     and a control left on silently breaks the next cue that asks for it. The
+     section-based cancels above still fire first when they apply. */
+  {
+    const c = G.controls;
+    const LABEL = { indL:'Left indicator', indR:'Right indicator',
+                    lights:'Headlights', wipers:'Wipers' };
+    for (const k of ['indL','indR','lights','wipers']) {
+      if (!c[k] || !c.onAt[k]) continue;
+      if (G.t - c.onAt[k] < CONFIG.controlMaxOn) continue;
+      if (k === 'lights' && G.env.tunnel > 0) continue;     // still in the dark
+      if (k === 'wipers' && inRain) continue;               // still raining
+      c[k] = false; c.onAt[k] = 0;
+      flash(LABEL[k] + ' off', '#7aa2f7');
+    }
+  }
   G.float = G.float.filter(f => G.t - f.at < 1);
   if (G.flash && G.t > G.flash.until) G.flash = null;
 
@@ -998,6 +1119,20 @@ function crash(reason){
 }
 
 /* --- 7. RENDER -------------------------------------------------------- */
+/* --- overhead street lighting -----------------------------------------
+ * Lit stretches recur on a fixed world cycle, so a given stretch of road is
+ * always lit the same way however the camera moves through it. Returns 0..1,
+ * ramping at the ends so a section doesn't switch on like a bulb.
+ * -------------------------------------------------------------------- */
+const LAMP_SPACING = 320;
+function litAt(worldY){
+  const CYCLE = 6400, LIT = 2400, RAMP = 320;
+  const x = ((worldY % CYCLE) + CYCLE) % CYCLE;
+  if (x > LIT) return 0;
+  return clamp(Math.min(x, LIT - x) / RAMP, 0, 1);
+}
+function lampSide(worldY){ return (Math.floor(worldY / LAMP_SPACING) % 2) ? 1 : -1; }
+
 function render(){
   const W = CONFIG.W, H = CONFIG.H;
   const p = G.player, camY = p.worldY;
@@ -1036,6 +1171,25 @@ function render(){
     ctx.fillStyle = isOncomingSlot(p.slot, p.worldY) ? '#ff5f57' : '#c9a227';
     ctx.fillRect(cxLine - 4.5, y - DASH, 3, DASH);
     ctx.fillRect(cxLine + 1.5, y - DASH, 3, DASH);
+  }
+
+  /* --- light pools on the tarmac, under each lamp head ----------------
+     Drawn on the road and under everything else, so cars and signs sit inside
+     the light rather than being washed out by it. */
+  for (let wy = Math.floor((camY - 600) / LAMP_SPACING) * LAMP_SPACING;
+       wy < camY + 1400; wy += LAMP_SPACING) {
+    const lit = litAt(wy);
+    if (lit <= 0) continue;
+    const y = sy(wy);
+    if (y < -260 || y > H + 260) continue;
+    const rr = roadAt(wy);
+    const lx = CX + lampSide(wy) * (rr.halfW - 46);
+    const g = ctx.createRadialGradient(lx, y, 8, lx, y, 240);
+    g.addColorStop(0,    'rgba(255,228,158,' + (0.26 * lit).toFixed(3) + ')');
+    g.addColorStop(0.5,  'rgba(255,222,150,' + (0.11 * lit).toFixed(3) + ')');
+    g.addColorStop(1,    'rgba(255,222,150,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(lx, y, 250, 132, 0, 0, 7); ctx.fill();
   }
 
   // --- roadside posts: unambiguous forward motion ----------------------
@@ -1099,6 +1253,26 @@ function render(){
     ctx.fillRect(0, 0, W, H);
   }
   if (G.env.rain > 0) drawRain(G.env.rain * (G.controls.wipers ? 0.35 : 1));
+
+  /* --- the lamps themselves, overhead so they sit above the traffic ---- */
+  for (let wy = Math.floor((camY - 400) / LAMP_SPACING) * LAMP_SPACING;
+       wy < camY + 1400; wy += LAMP_SPACING) {
+    const lit = litAt(wy);
+    if (lit <= 0) continue;
+    const y = sy(wy);
+    if (y < -60 || y > H + 60) continue;
+    const rr = roadAt(wy);
+    const side = lampSide(wy);
+    const baseX = CX + side * (rr.halfW + 16);
+    const headX = CX + side * (rr.halfW - 46);
+    ctx.strokeStyle = 'rgba(150,158,178,' + (0.35 + 0.35 * lit).toFixed(3) + ')';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(baseX, y); ctx.lineTo(headX, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,128,146,.85)';
+    ctx.beginPath(); ctx.arc(baseX, y, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,238,186,' + (0.45 + 0.55 * lit).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(headX, y, 13, 6.5, 0, 0, 7); ctx.fill();
+  }
 
   drawHUDOverlays();
 }
@@ -1567,7 +1741,15 @@ function finish(reason){
   const p = pct();
   const $ = id => document.getElementById(id);
   $('eScore').textContent = enough ? p + '%' : '—';
-  $('eLabel').textContent = enough ? 'Driving score' : 'Not enough cues to score';
+  /* A crash is not a low score, it is the end of the lesson. Say so first and
+     say it loudly — the number underneath means nothing until that is clear. */
+  if (G.crashed) {
+    $('eLabel').textContent = 'YOU CRASHED';
+    $('eLabel').classList.add('crashed');
+  } else {
+    $('eLabel').textContent = enough ? 'Driving score' : 'Not enough cues to score';
+    $('eLabel').classList.remove('crashed');
+  }
   $('eSub').textContent = `${G.points} of ${G.completed} points · `
     + `${Math.min(G.completed, CONFIG.totalCues)} of ${CONFIG.totalCues} cues completed`
     + (G.faults ? ` · ${G.faults} faults` : '');
@@ -1637,6 +1819,7 @@ function finish(reason){
   const finished = G.completed >= CONFIG.totalCues && !reason;
   const rec = {
     sid: G.sid, ts: Date.now(), npub: ACCOUNT ? ACCOUNT.npub : null,
+    name: (typeof OLY !== 'undefined' && OLY) ? OLY.name : null,
     vehicle: VEHICLE, cues: G.completed, pct: enough ? p : 0,
     timeLeft: finished ? Math.max(0, CONFIG.timeLimit - G.t) : 0,
     finished, passed: finished && p >= CONFIG.passMark,
@@ -1650,7 +1833,10 @@ function finish(reason){
   const runForNostr = {
     sid: G.sid, points: G.points, pct: enough ? p : 0, cues: G.completed,
     timeLeft: rec.timeLeft, finished, passed: rec.passed,
-    vehicle: VEHICLE, elapsed: G.t, ended: rec.ended
+    vehicle: VEHICLE, elapsed: G.t, ended: rec.ended,
+    /* null in normal play, so every branch below behaves exactly as it did. */
+    oly: (typeof OLY !== 'undefined' && OLY)
+      ? { sessionId: OLY.sessionId, npub: OLY.npub, name: OLY.name } : null
   };
   const gScore = gamestrScore(runForNostr);
   $('eGamestrScore').textContent = gScore + ' / 1000';
@@ -1658,10 +1844,15 @@ function finish(reason){
   try { publishRun(runForNostr); } catch (e) { /* never block the result */ }
   try { loadLeaderboard('eGamestr'); } catch (e) {}
 
-  $('eRank').textContent = (ACCOUNT
-      ? 'Recorded for ' + shortNpub(ACCOUNT.npub) + ' · session ' + G.sid
-      : 'Guest run — sign in with Nostr on the start screen to be listed on the board.')
-    + '  Display only: nothing is uploaded.';
+  if (typeof OLY !== 'undefined' && OLY) {
+    $('eRank').textContent = 'Olympics run for ' + OLY.name + ' · ' + shortNpub(OLY.npub)
+      + ' · hub session ' + OLY.sessionId + ' · run ' + G.sid;
+  } else {
+    $('eRank').textContent = (ACCOUNT
+        ? 'Recorded for ' + shortNpub(ACCOUNT.npub) + ' · session ' + G.sid
+        : 'Guest run — sign in with Nostr on the start screen to be listed on the board.')
+      + '  Display only: nothing is uploaded.';
+  }
   show('scEnd');
 }
 
@@ -1676,12 +1867,15 @@ function restart(){
   G = newState();
   G.phase = 'running';
   brakeTouch = gasTouch = false;
+  releaseGas(); releaseBrake();          // clear the latch AND its lit state
   held.up = held.down = held.left = held.right = false;
   extendRoad(); spawnCue(); spawnCue();
   lastFrame = typeof performance !== 'undefined' ? performance.now() : 0;
   hideAll(); syncButtons();
 }
-function pause(){ if (G.phase === 'running') { G.phase = 'paused'; show('scPause'); } }
+function pause(){ if (G.phase === 'running') { G.phase = 'paused';
+  releaseGas(); releaseBrake();          // never resume with a silent throttle on
+  show('scPause'); } }
 function resume(){ if (G.phase === 'paused') { G.phase = 'running';
   lastFrame = typeof performance !== 'undefined' ? performance.now() : 0; hideAll(); } }
 
@@ -1692,13 +1886,36 @@ document.getElementById('btnReset').addEventListener('click', restart);
 document.getElementById('btnPause').addEventListener('click', () => {
   if (G.phase === 'running') pause(); else if (G.phase === 'paused') resume();
 });
+/* Backgrounding the tab should always pause. A bare `blur` should not when we
+   are framed: inside the arcade iframe focus leaves for reasons the player did
+   not cause — parent chrome, the mobile toolbar sliding in — and each one throws
+   up the Pause screen mid-run. Standalone behaviour is unchanged. */
+const FRAMED = (() => { try { return window.top !== window.self; }
+                        catch (e) { return true; } })();
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-addEventListener('blur', () => pause());
+if (!FRAMED) addEventListener('blur', () => pause());
 
 function fitStage(){
   const scale = Math.min(innerWidth / CONFIG.W, innerHeight / CONFIG.H);
-  stage.style.width  = Math.floor(CONFIG.W * scale) + 'px';
-  stage.style.height = Math.floor(CONFIG.H * scale) + 'px';
+  const w = Math.floor(CONFIG.W * scale), h = Math.floor(CONFIG.H * scale);
+  stage.style.width  = w + 'px';
+  stage.style.height = h + 'px';
+  /* Every UI size is expressed in --u. It has to track the STAGE, not the
+     viewport: inside the arcade iframe the stage is letterboxed, so a vmin
+     sized off the frame inflates the HUD while the play area shrinks and the
+     clock collides with the buttons. One unit = 1% of the stage's short edge. */
+  stage.style.setProperty('--u', (Math.min(w, h) / 100) + 'px');
+  /* A 9:16 road in a landscape frame wastes ~three quarters of the screen, and
+     below ~362px of stage height the two control rows collide. Both are the same
+     situation: a phone held sideways. Say so on the start screen; never mid-run. */
+  stage.classList.toggle('tight', h < 362);
+  const hint = document.getElementById('rotateHint');
+  if (hint) {
+    let coarse = false;
+    try { coarse = typeof matchMedia === 'function'
+                   && matchMedia('(pointer: coarse)').matches; } catch (e) {}
+    hint.classList.toggle('hidden', !(coarse && innerWidth > innerHeight));
+  }
   const dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(CONFIG.W * dpr); cv.height = Math.round(CONFIG.H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1819,7 +2036,9 @@ function renderBoard(hostId, highlightSid){
     row.className = 'bdRow' + ((ACCOUNT && r.npub === ACCOUNT.npub) ? ' me' : '')
                   + (r.sid === highlightSid ? ' me' : '');
     const pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = (i + 1) + '.';
-    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = shortNpub(r.npub);
+    const nm = document.createElement('span'); nm.className = 'nm';
+    nm.textContent = r.name || shortNpub(r.npub);
+    if (r.name) nm.title = shortNpub(r.npub);
     const sc = document.createElement('span'); sc.className = 'sc';
     sc.textContent = r.pct + '%' + (r.finished ? '' : ' (dnf)');
     const tm = document.createElement('span'); tm.className = 'tm';
@@ -1963,14 +2182,41 @@ document.querySelectorAll('[data-veh]').forEach(b => {
  * If any of it fails, the game must still play and the local result must
  * still show. Nothing in this section is allowed to block the results screen.
  * ====================================================================== */
+/* Seven relays, published to in parallel; one acceptance is success.
+   damus.io and offchain.pub added 2026-08-20 after checking their NIP-11
+   documents: both strfry 1.1.0, public, several days' uptime.
+   relay.snort.social was CHECKED AND REJECTED — it runs `memlay`, an
+   in-memory relay. Scores held only in RAM can vanish before judging, which
+   is the one thing a leaderboard must not do. */
 const GAMESTR_RELAYS = [
   "wss://nos.lol",
   "wss://relay.primal.net",
   "wss://relay.nostr.net",
   "wss://nostr.mom",
-  "wss://main.relay.gamestr.io"
+  "wss://main.relay.gamestr.io",
+  "wss://relay.damus.io",
+  "wss://offchain.pub"
 ];
 const GAME_ID = 'vibecamp-jonathan';      // must match status.json exactly
+/* Bump this with every build that ships. It is the number Norman quotes when he
+   says what he is playing, so it must never lag the file. */
+const VERSION = 'v14';
+
+/* --- optional zap to the creator --------------------------------------
+ * A LUD-16 lightning address and a suggested amount. Deliberately NOT an
+ * LNURL fetch: this file makes no HTTP request to anything, and a payment
+ * path that fails in front of a judge because someone's wallet host is slow
+ * is worse than no button. The link hands off to whatever wallet the device
+ * has; the address is shown in full for anyone without one.
+ * Nothing here is required to play, to score, or to publish a run.
+ * -------------------------------------------------------------------- */
+/* Shared Olympics tagging, handed down for every game so one board can read
+   them all. Lowercase, hyphenated, and they must never drift. */
+const OLYMPICS_TAG = 'bitcoin-vibecamp';
+const SCORE_LEVEL  = 'total';   // this game reports one total, not per-round
+
+const ZAP_ADDRESS = 'welbs41@blink.sv';
+const ZAP_SATS = 21;
 const GAMESTR_KIND = 30762;
 
 /* --- bytes helpers ---------------------------------------------------- */
@@ -2167,16 +2413,55 @@ function gamestrScore(run){
   const bonus = speed * accuracy * 100;
   return Math.max(0, Math.min(1000, Math.round(base + bonus)));
 }
+/* Build the kind-30762 score event.
+ *
+ * Two shapes, deliberately:
+ *   normal mode   d = GAME_ID:PUBKEY:RUN_ID            (revision 11, unchanged)
+ *   Olympics mode d = GAME_ID:PUBKEY:SESSION_ID:RUN_ID (the hub needs the session)
+ *
+ * RUN_ID is per-run, so replaying inside one hub session yields a new `d` each
+ * time and the hub sees every run rather than one being replaced by the next.
+ *
+ * `p` is always the key that signs. Never a claimed identity from elsewhere —
+ * the leaderboard reader rejects any event where p !== pubkey, and this is the
+ * writing half of that same rule. */
 function buildScoreEvent(pubkeyHex, run){
   const runId = run.sid;
+  const oly = (run && run.oly) ? run.oly : null;
+  const score = gamestrScore(run);
+  /* Display name: the hub supplies one in Olympics mode. Outside it there is no
+     source, and an empty ["name",""] is worse than no tag — a board would render
+     a blank row. Omitted rather than faked. */
+  const displayName = oly ? oly.name : null;
+
+  /* `d` is NOT optional and is not in the shared spec, which only lists the
+     leaderboard tags. Kind 30762 sits in the parameterised-replaceable range
+     (30000-39999), where NIP-01 says relays key on (kind, pubkey, d) and keep
+     only the newest. With no `d` every run would silently replace the previous
+     one and a player would end a session with exactly one score on record. */
   const tags = [
-    ['d', GAME_ID + ':' + pubkeyHex + ':' + runId],
+    ['d', oly ? [GAME_ID, pubkeyHex, oly.sessionId, runId].join(':')
+              : GAME_ID + ':' + pubkeyHex + ':' + runId],
     ['game', GAME_ID],
-    ['score', String(gamestrScore(run))],
     ['p', pubkeyHex],
-    ['state', 'active'],
-    ['t', 'Vibecamp']
+    ['level', SCORE_LEVEL],
+    ['score', String(score)]
   ];
+  if (displayName) tags.push(['name', displayName]);
+  tags.push(['olympics', OLYMPICS_TAG]);
+  if (oly) {
+    tags.push(['npub', oly.npub]);
+    tags.push(['session', oly.sessionId]);
+  }
+  tags.push(['state', 'active']);
+  /* Both spellings. The shared spec is lowercase-hyphenated; earlier events from
+     this game used ['t','Vibecamp'] and this game's own board still queries it.
+     Emitting both means neither reader loses events during the changeover. */
+  tags.push(['t', OLYMPICS_TAG]);
+  tags.push(['t', 'vibecamp']);
+  tags.push(['t', SCORE_LEVEL]);
+  tags.push(['t', 'Vibecamp']);                       // legacy
+  if (oly) tags.push(['t', 'VibecampOlympics']);      // legacy
   // optional tags, added only where they are true of this run
   tags.push(['mode', run.vehicle === 'moto' ? 'motorcycle' : 'car']);
   tags.push(['duration', String(Math.round(run.elapsed))]);
@@ -2284,7 +2569,11 @@ function buildLeaderboard(rawEvents){
   for (const ev of byD.values()) {
     const pk = ev.pubkey;              // always the signer, never a claimed tag
     const score = Number(tagVal(ev, 'score'));
+    /* Olympics events carry a ["name", ...] tag. Normal signed-in runs do not,
+       so those still show a short npub. A kind-0 profile lookup would cover
+       everyone and can drop in here later without touching anything else. */
     const row = { pubkey: pk, score, created_at: ev.created_at, id: ev.id,
+                  name: tagVal(ev, 'name'),
                   level: tagVal(ev, 'level'), content: ev.content };
     const cur = best.get(pk);
     const better = !cur || (STATUS.higherIsBetter ? score > cur.score : score < cur.score);
@@ -2311,6 +2600,7 @@ const STATUS = {
 
 /* --- publishing, wired into the end of a run --------------------------- */
 let lastPublishRun = null;
+let LAST_SIGNED_EVENT = null;   // exposed for the headless test harness only
 function setPubStatus(html, cls){
   const el = document.getElementById('ePub');
   if (!el) return;
@@ -2346,10 +2636,23 @@ async function publishRun(run){
     if (eventIdHex(signed) !== signed.id) throw new Error('event id mismatch after signing');
     if (!schnorrVerify(hexToBytes2(signed.id), hexToBytes2(signed.pubkey), hexToBytes2(signed.sig)))
       throw new Error('signature failed local verification');
+    if (tagVal(signed, 'p') !== signed.pubkey)
+      throw new Error('p tag does not match the signing key');
   } catch (e) {
     setPubStatus('Gamestr: could not sign — ' + e.message, 'fail');
     return;
   }
+  LAST_SIGNED_EVENT = signed;
+
+  /* Merge into the hub session the moment the event is signed — not after the
+     relays answer. Signing is when the score becomes real and attributable;
+     the player's Olympics passport should not hinge on relay luck. */
+  if (run.oly) {
+    const merged = olympicsMergeResult(gamestrScore(run), signed.id);
+    if (!merged.ok && merged.reason === 'write-failed')
+      setPubStatus('Gamestr: score signed, but the Olympics session could not be updated.', 'fail');
+  }
+
   const results = await Promise.all(GAMESTR_RELAYS.map(u => relayPublish(u, signed)));
   const okCount = results.filter(r => r.ok).length;
   if (okCount > 0) {
@@ -2358,6 +2661,7 @@ async function publishRun(run){
   } else {
     setPubStatus('Gamestr: no relay accepted the score. Your local result still stands.', 'fail');
   }
+  return { signed, okCount, results };
 }
 
 /* --- leaderboard UI ---------------------------------------------------- */
@@ -2376,7 +2680,10 @@ async function loadLeaderboard(hostId){
     note.textContent = 'This browser has no WebSocket support — leaderboard unavailable.';
     lbBusy = false; return;
   }
-  const filter = { kinds: [GAMESTR_KIND], '#t': ['Vibecamp'], limit: 500 };
+  /* Accept every spelling in circulation, or the changeover hides scores that
+     were published moments apart under different conventions. */
+  const filter = { kinds: [GAMESTR_KIND],
+                   '#t': [OLYMPICS_TAG, 'vibecamp', 'Vibecamp'], limit: 500 };
   let results = [];
   try {
     results = await Promise.all(GAMESTR_RELAYS.map(u => relayQuery(u, filter)));
@@ -2412,7 +2719,9 @@ async function loadLeaderboard(hostId){
       const pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = (i+1) + '.';
       const nm = document.createElement('span'); nm.className = 'nm';
       const npub = hexToNpub(r.pubkey);
-      nm.textContent = npub ? shortNpub(npub) : r.pubkey.slice(0, 12) + '…';
+      const fallback = npub ? shortNpub(npub) : r.pubkey.slice(0, 12) + '…';
+      nm.textContent = r.name || fallback;
+      if (r.name) nm.title = fallback;         // the key is still one hover away
       const sc = document.createElement('span'); sc.className = 'sc';
       sc.textContent = r.score + ' ' + STATUS.scoreUnit;
       const tm = document.createElement('span'); tm.className = 'tm';
@@ -2443,13 +2752,288 @@ function useNsec(nsec){
   return null;
 }
 
+/* ======================================================================
+ * VIBECAMP OLYMPICS — integration with the hub at bitcoinvibe.camp/x/
+ *
+ * The hub launches this game with five query parameters. This game is hosted
+ * on bitcoinvibe.camp, so those parameters are PUBLIC and FORGEABLE — anyone
+ * can type them into the address bar. They are treated as a claim, never as
+ * proof.
+ *
+ * The proof is same-origin localStorage, which a crafted link cannot set:
+ * the browser must already hold an Olympics session whose id and npub match
+ * the link, and whose temporary nsec actually derives to the stored pubkey.
+ * That last check is the real one — it proves the browser holds the private
+ * half of the identity it is claiming.
+ *
+ * Failing any check is never fatal. The game drops to normal mode and plays
+ * exactly as it always has. See spec-olympics.md.
+ *
+ * The nsec is read into memory and nothing else: never a URL, never a DOM
+ * node, never a log line, never a tag, never event content.
+ * ====================================================================== */
+const OLY_STORE_KEY = 'vibecamp_olympics_session_v1';
+let OLY = null;      // null in normal play — every Olympics branch tests this
+
+/* The production session shape, fixed 2026-08-20 so that every game in the
+ * hackathon reads and writes the same object:
+ *
+ *   { version, sessionId, name, nsec, npub, pubkey, createdAt, updatedAt,
+ *     completed: { <playUrl>: { completedAt, eventId, gameId } },
+ *     scores:    { <playUrl>: <number> },
+ *     votes, skippedVotes, pendingVotes, profile, profileEventId,
+ *     pendingProfile }
+ *
+ * This game READS  version-agnostic: sessionId, npub, pubkey, nsec.
+ * This game WRITES: completed[playUrl], scores[playUrl], updatedAt. Nothing else.
+ * Identity, votes, skippedVotes, pendingVotes, profile and every profile field
+ * are carried through untouched and are never read into this game's state. */
+function olyStr(v){ return (typeof v === 'string' && v.trim() !== '') ? v.trim() : null; }
+/* Accepts a bech32 nsec or a bare 64-char hex key. Returns bytes or null. */
+function olyKeyBytes(secret){
+  if (typeof secret !== 'string' || !secret) return null;
+  const s = secret.trim();
+  if (/^[0-9a-f]{64}$/i.test(s)) return hexToBytes2(s.toLowerCase());
+  const d = bech32Decode(s);
+  if (!d || d.hrp !== 'nsec') return null;
+  const bytes = convertBits(d.data, 5, 8, false);
+  if (!bytes || bytes.length !== 32) return null;
+  return new Uint8Array(bytes);
+}
+
+/* Pure so the harness can drive it: no globals, no DOM, no storage. */
+function olympicsValidate(search, store, baseHref){
+  let q;
+  try { q = new URLSearchParams(search || ''); } catch (e) { return { ok:false, reason:'off' }; }
+  const get = k => { const v = q.get(k);
+    return (typeof v === 'string' && v.trim() !== '') ? v.trim() : null; };
+
+  const on        = get('olympics');
+  const sessionId = get('olympicsSession');
+  const npubParam = get('olympicsNpub');
+  const nameParam = get('olympicsName');
+  const returnRaw = get('returnTo');
+
+  // All five, or this is an ordinary visit. Silent — no banner, no error.
+  if (on !== '1' || !sessionId || !npubParam || !nameParam || !returnRaw)
+    return { ok:false, reason:'off' };
+
+  if (!store || typeof store !== 'object' || Array.isArray(store))
+    return { ok:false, reason:'No Olympics session is stored in this browser.' };
+
+  const sSession = olyStr(store.sessionId);
+  if (!sSession || sSession !== sessionId)
+    return { ok:false, reason:'That Olympics session id is not the one in this browser.' };
+
+  const sNpub = olyStr(store.npub);
+  if (!sNpub || sNpub.toLowerCase() !== npubParam.toLowerCase())
+    return { ok:false, reason:'That npub is not the one in this browser’s Olympics session.' };
+
+  const sPub = olyStr(store.pubkey);
+  if (!sPub || !/^[0-9a-f]{64}$/i.test(sPub))
+    return { ok:false, reason:'The Olympics session has no usable player pubkey.' };
+
+  const sk = olyKeyBytes(olyStr(store.nsec));
+  if (!sk) return { ok:false, reason:'The Olympics session has no usable signing key.' };
+
+  let derived;
+  try { derived = bytesToHex2(pubkeyFromSk(sk)); }
+  catch (e) { return { ok:false, reason:'The Olympics signing key is not a valid key.' }; }
+
+  if (derived !== sPub.toLowerCase())
+    return { ok:false, reason:'The Olympics signing key does not derive to the stored player.' };
+  if (derived !== String(npubToHex(npubParam) || '').toLowerCase())
+    return { ok:false, reason:'The Olympics signing key does not match the npub in the link.' };
+
+  // returnTo is public input: same-origin only, or it is an open redirect.
+  let returnTo;
+  try {
+    const u = new URL(decodeURIComponent(returnRaw), baseHref);
+    if (!/^https?:$/.test(u.protocol) || u.origin !== new URL(baseHref).origin)
+      return { ok:false, reason:'The Olympics return link points off-site and was ignored.' };
+    returnTo = u.href;
+  } catch (e) { return { ok:false, reason:'The Olympics return link is unreadable.' }; }
+
+  return { ok:true, oly: {
+    sessionId, npub: npubParam.toLowerCase(), name: nameParam,
+    pubkey: derived, returnTo, sk        // sk is stripped off OLY by initOlympics
+  } };
+}
+
+/* The key the hub files this game under. Derived from where the file actually
+   sits, so it can never drift from status.json or the manifest.
+   Live: https://bitcoinvibe.camp/x/hackers/jonathan/index.html */
+function olympicsCanonicalPlayUrl(){
+  try { return location.origin + location.pathname; } catch (e) { return null; }
+}
+
+/* Additive merge. Exactly three writes:
+ *
+ *   completed[playUrl] = { completedAt, eventId, gameId }
+ *   scores[playUrl]    = <number>
+ *   updatedAt          = <ISO timestamp>
+ *
+ * The session is re-read from storage immediately before writing rather than
+ * held from boot, so a vote or profile change the hub made while this run was
+ * in progress is not clobbered. The object and the two maps are shallow-copied;
+ * identity, votes, skippedVotes, pendingVotes, profile, profileEventId,
+ * pendingProfile, version and createdAt are carried through by reference and
+ * never touched. The nsec is never rewritten — it rides along in the copy. */
+function olympicsMergeResult(score, eventId, storage){
+  const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!st) return { ok:false, reason:'no-storage' };
+  const url = olympicsCanonicalPlayUrl();
+  if (!url) return { ok:false, reason:'no-url' };
+  let store = null;
+  try { store = JSON.parse(st.getItem(OLY_STORE_KEY) || 'null'); } catch (e) { store = null; }
+  if (!store || typeof store !== 'object' || Array.isArray(store))
+    return { ok:false, reason:'no-session' };
+
+  const isMap = v => v && typeof v === 'object' && !Array.isArray(v);
+  const now = new Date().toISOString();
+  // "64-char Gamestr event id or null" — never a half-formed string.
+  const id = (typeof eventId === 'string' && /^[0-9a-f]{64}$/.test(eventId)) ? eventId : null;
+
+  const next = Object.assign({}, store);
+  next.completed = Object.assign({}, isMap(store.completed) ? store.completed : {});
+  next.scores    = Object.assign({}, isMap(store.scores)    ? store.scores    : {});
+  next.completed[url] = { completedAt: now, eventId: id, gameId: GAME_ID };
+  next.scores[url]    = score;
+  next.updatedAt      = now;
+
+  try { st.setItem(OLY_STORE_KEY, JSON.stringify(next)); }
+  catch (e) { return { ok:false, reason:'write-failed' }; }
+  return { ok:true, url, score, eventId: id, updatedAt: now };
+}
+
+function olympicsGoBack(){
+  if (!OLY || !OLY.returnTo) return false;
+  try { location.href = OLY.returnTo; return true; } catch (e) { return false; }
+}
+
+function initOlympics(){
+  const banner = document.getElementById('olyBanner');
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(OLY_STORE_KEY) || 'null'); } catch (e) { raw = null; }
+  const res = olympicsValidate(
+    (typeof location !== 'undefined' && location.search) || '',
+    raw,
+    (typeof location !== 'undefined' && location.href) || 'https://bitcoinvibe.camp/');
+  if (!res.ok) {
+    OLY = null;
+    if (res.reason !== 'off' && banner) {
+      banner.className = 'bad';
+      banner.textContent = res.reason
+        + ' Playing in normal mode — your run still counts on the local board.';
+    }
+    return null;
+  }
+
+  NSEC_KEY = res.oly.sk;      // memory only, for this tab, for this run
+  delete res.oly.sk;          // and never carried on OLY, which other code reads
+  OLY = res.oly;
+  setAccount(OLY.pubkey, OLY.npub);
+
+  // Identity already settled by the hub — the sign-in and nsec rows are noise now.
+  const btnN = document.getElementById('btnNostr');
+  if (btnN && btnN.parentElement) btnN.parentElement.classList.add('hidden');
+  const nsecRow = document.getElementById('nsecRow');
+  if (nsecRow) nsecRow.classList.add('hidden');
+  const who = document.getElementById('who');
+  if (who) who.textContent = 'Olympics — signed in as ' + OLY.name
+    + ' (' + shortNpub(OLY.npub) + ').';
+
+  if (banner) {
+    banner.className = '';
+    banner.textContent = '';
+    const b = document.createElement('b');
+    b.textContent = 'Vibecamp Olympics';
+    banner.appendChild(b);
+    // textContent, not innerHTML: olympicsName is public input.
+    banner.appendChild(document.createTextNode(' — playing as ' + OLY.name
+      + '. Finish the run and your score is signed and sent back to the hub.'));
+  }
+
+  const ex = document.getElementById('btnExitOly');
+  if (ex) { ex.classList.remove('hidden'); ex.addEventListener('click', olympicsGoBack); }
+  const rt = document.getElementById('btnReturnOly');
+  if (rt) { rt.classList.remove('hidden'); rt.addEventListener('click', olympicsGoBack); }
+
+  return OLY;
+}
+
+/* --- optional zap wiring ----------------------------------------------- */
+function initZap(){
+  const box = document.getElementById('eZap');
+  if (!box) return;
+  // No address configured means no button. Never ask for money we cannot receive.
+  if (!ZAP_ADDRESS || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ZAP_ADDRESS)) {
+    box.classList.add('hidden');
+    return;
+  }
+  const addr = document.getElementById('zapAddr');
+  if (addr) addr.textContent = ZAP_ADDRESS;
+  const link = document.getElementById('btnZap');
+  if (link) {
+    link.setAttribute('href', 'lightning:' + ZAP_ADDRESS);
+    link.textContent = '⚡ Zap ' + ZAP_SATS + ' sats';
+  }
+  const note = document.getElementById('zapNote');
+  if (note) note.textContent = 'Opens your lightning wallet. No wallet? Copy the address. '
+    + 'Your score, your run and the leaderboard are exactly the same either way.';
+  const copy = document.getElementById('btnZapCopy');
+  if (copy) copy.addEventListener('click', async () => {
+    let done = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(ZAP_ADDRESS);
+        done = true;
+      }
+    } catch (e) { /* denied in some iframes — fall through */ }
+    if (note) note.textContent = done
+      ? 'Copied ' + ZAP_ADDRESS + ' — thank you.'
+      : 'Copy blocked here. The address is ' + ZAP_ADDRESS + ' — select it by hand.';
+  });
+}
+
 /* --- boot -------------------------------------------------------------- */
 loadSessions();
 G = newState();
 fitStage();
 buildLegend();
 renderBoard('board');
-try { loadLeaderboard('sGamestr'); } catch (e) {}
+{ const vt = document.getElementById('verTag'); if (vt) vt.textContent = VERSION; }
+initZap();
+try { initOlympics(); } catch (e) { OLY = null; }   // never block the game
+
+/* On a phone, five relay sockets before the guest has read anything is
+   contention they did not ask for, and the board is behind a fold anyway.
+   Load it when they open it. Desktop behaviour is unchanged. */
+const TOUCH_FIRST = (() => {
+  try { return (typeof matchMedia === 'function'
+                && matchMedia('(pointer: coarse)').matches) || innerWidth < 700; }
+  catch (e) { return innerWidth < 700; }
+})();
+if (TOUCH_FIRST) {
+  const d = document.getElementById('dBoard');
+  if (d && d.addEventListener) {
+    let loaded = false;
+    d.addEventListener('toggle', () => {
+      if (loaded || !d.open) return;
+      loaded = true;
+      try { loadLeaderboard('sGamestr'); } catch (e) {}
+    });
+  }
+  /* No mobile browser ships a NIP-07 signer, so the only sign-in a phone can
+     offer is pasting a private key — which the panel's own warning says not to
+     do. Guests never needed it: nothing gates Start on being signed in. */
+  if (!(typeof window !== 'undefined' && window.nostr && window.nostr.signEvent)) {
+    const nr = document.getElementById('nsecRow');
+    if (nr) nr.classList.add('hidden');
+  }
+} else {
+  try { loadLeaderboard('sGamestr'); } catch (e) {}
+}
 show('scStart');
 requestAnimationFrame(frame);
 </script>
