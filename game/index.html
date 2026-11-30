@@ -477,7 +477,7 @@ const CUE_LIBRARY = [
   /* ---- hazards ----------------------------------------------------- */
   { id:'pothole', cat:'hazard', kind:'hazard', pict:'pothole', crash:false,
     label:'Pothole', hud:'POTHOLE',
-    rule:'Steer around it, or slow right down.',
+    rule:'Steer around it.',
     ok:g => g.player.slot !== g.cue.slot },
 
   { id:'cones', cat:'hazard', kind:'hazard', pict:'cones', crash:false,
@@ -495,9 +495,9 @@ const CUE_LIBRARY = [
     ok:g => g.player.slot !== g.cue.slot },
 
   { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'personroad', crash:true,
-    crashUnless:g => g.player.speed <= 30,
+    crashUnless:g => g.player.speed <= 30, slow:30,
     label:'Person in the road', hud:'PERSON AHEAD — BRAKE TO 30',
-    rule:'Slow to 30 km/h or less. Hitting them ends the lesson.',
+    rule:'Slow to 30 km/h or less and go round them. Hitting them above 30 ends the lesson.',
     ok:g => g.player.speed <= 30 },
 
   /* openDist 1080, not the default 720. The target is 30 km/h (raised from 20 on
@@ -507,7 +507,7 @@ const CUE_LIBRARY = [
      have to be reading the road rather than reacting to it. */
   { id:'child', cat:'hazard', kind:'hazard', pict:'child', crash:true, running:true,
     openDist:1080,
-    crashUnless:g => g.player.speed <= 30,
+    crashUnless:g => g.player.speed <= 30, slow:30,
     label:'Child runs into the road', hud:'CHILD — BRAKE TO 30',
     rule:'No warning sign. Brake to 30 km/h or less the moment you see them.',
     ok:g => g.player.speed <= 30 },
@@ -1054,7 +1054,10 @@ function scoreCue(cue){
   let correct;
   if (d.kind === 'stop') correct = cue.stoppedInBox;
   else if (d.zone) correct = cue.entered && !cue.violated;
-  else correct = cue.tSatisfied >= 0;
+  /* Judged at the moment you reach the cue, not "ever true while it was open":
+     slowing for a sign and speeding up again before it, or moving into a hazard's
+     lane after the window opened, used to score. Touching a hazard always loses it. */
+  else correct = !cue.hit && d.ok(ctxFor(cue));
 
   const pts = correct ? CONFIG.pointsPerCue : 0;
   G.points += pts;
@@ -1065,6 +1068,8 @@ function scoreCue(cue){
     let why = 'no reaction before the sign';
     if (d.zone && cue.entered) why = 'exceeded ' + d.zone.limit + ' km/h inside the zone';
     if (d.kind === 'stop') why = 'did not come to a full stop inside the box';
+    else if (d.kind === 'hazard' && cue.hit) why = 'drove into it';
+    else if (d.kind === 'hazard' && d.slow) why = 'still above ' + d.slow + ' km/h when you reached them';
     else if (d.kind === 'hazard') why = 'did not move out of the lane in time';
     else if (d.cat === 'action') why = 'the right control was not used in time';
     else if (d.limit) why = 'still above ' + d.limit + ' km/h at the sign';
