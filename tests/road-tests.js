@@ -120,17 +120,23 @@ async function main(){
 
   console.log('\nTraffic, over 20 full runs with a careful driver');
   const runs = await run(() => {
-    const out = { most: 0, ends: {}, faults: 0, time: 0, kinds: {}, early: 0, close: 1e9, worstPct: 100, overtakes: [], signal: 1e9 };
+    const out = { most: 0, ends: {}, faults: 0, time: 0, kinds: {}, early: 0, close: 1e9, worstPct: 100, overtakes: [], signal: 1e9,
+      count: 0, quiet: 0, firstPass: 0 };
     for (let r = 0; r < 20; r++) {
       VEHICLE = r % 2 ? 'moto' : 'car';
       restart();
-      let last = null, was = 'idle', on = null;
+      let last = null, was = 'idle', on = null, first = 0, quiet = 0;
       simulate(carefulDriver, { each: () => {
         out.most = Math.max(out.most, G.traffic.length);
         const v = G.traffic[0];
+        const seen = v && screenY(v.worldY) > -40 && screenY(v.worldY) < CONFIG.H + 40;
+        quiet = seen || G.completed < 3 ? 0 : quiet + 1 / 60;
+        out.quiet = Math.max(out.quiet, quiet);
         if (v && v !== last) {
+          out.count++;
           out.kinds[v.kind] = (out.kinds[v.kind] || 0) + 1; last = v; on = null;
-          if (v.kind === 'oncoming' && G.completed < 8) out.early++;
+          if (v.kind === 'oncoming' && G.completed < 3) out.early++;
+          if (v.kind === 'overtaker') first = first || G.t;
         }
         if (v && v.kind === 'ahead') {
           if (v.ind && on === null) on = G.t;
@@ -139,6 +145,7 @@ async function main(){
         if (G.overtake.state === 'warn' && was !== 'warn') out.overtakes.push([r, G.t]);
         was = G.overtake.state;
       } });
+      out.firstPass = Math.max(out.firstPass, first || 999);
       const end = G.crashed ? G.crashed.reason : G.completed >= 50 ? 'finished' : 'ended early';
       out.ends[end] = (out.ends[end] || 0) + 1;
       out.faults += G.scoredFaults.length; out.time = Math.max(out.time, G.t);
@@ -155,7 +162,10 @@ async function main(){
   check('in under 300 s', runs.time < 300);
   check('a careful driver gets no scored fault', runs.faults, 0);
   check('and can pass', runs.worstPct >= 80);
-  check('no oncoming car in the first 8 cues', runs.early, 0);
+  check('no oncoming car in the first 3 cues', runs.early, 0);
+  check('at least 40 vehicles in an average run (' + (runs.count / 20).toFixed(0) + ')', runs.count / 20 >= 40);
+  check('never more than 15 s with nobody in sight after the first 3 cues (' + runs.quiet.toFixed(1) + ')', runs.quiet <= 15);
+  check('every run has an overtake, the first within 60 s (latest ' + runs.firstPass.toFixed(0) + ')', runs.firstPass <= 60);
   check('cars ahead signal at least 1.5 s before turning (shortest ' + runs.signal.toFixed(2) + ')', runs.signal >= 1.5);
   check('overtakes are at least 45 s apart',
     runs.overtakes.every(([r, t], i, a) => !i || a[i - 1][0] !== r || t - a[i - 1][1] >= 45));
@@ -239,6 +249,56 @@ async function main(){
     simulate(() => hold(80), { seconds: 2 });
     return [G.crashed && G.crashed.reason, document.getElementById('eLabel').textContent];
   }), ['Head-on collision', 'CHOQUE']);
+
+  console.log('\nPeople on the pedestrian lane');
+  const walk = await run(() => {
+    let met = 0, out = 0;
+    for (let r = 0; r < 10; r++) {
+      restart(); const seen = new Set();
+      simulate(carefulDriver, { each: () => { for (const w of G.walkers) {
+        if (Math.abs(w.worldY - G.player.worldY) < 100) seen.add(w);
+        const x = laneX(-1) + w.x; if (x - 11 < DRIVE_X1 || x + 11 > DRIVE_X1 + CONFIG.pedLaneW) out++;
+      } } });
+      met += seen.size;
+    }
+    return [met / 10 > 15, out];
+  });
+  check('a driver passes more than 15 of them in a run, and they never leave their lane', walk, [true, 0]);
+  const meet = (slot, speed) => page.evaluate(([slot, speed]) => {
+    emptyRoad(speed); G.player.slot = slot; G.walkers = [{ worldY: 400, dir: -1, x: 0, step: 0 }];
+    simulate(() => hold(speed), { seconds: 4 });
+    return [G.crashed && G.crashed.reason, document.getElementById('eLabel').textContent];
+  }, [slot, speed]);
+  check('driving onto that lane and hitting one is an accident: CHOQUE', await meet(-1, 60), ['Hit a person on the pedestrian lane', 'CHOQUE']);
+  check('even slowly', (await meet(-1, 20))[0], 'Hit a person on the pedestrian lane');
+  check('passing one from your own lane is fine', (await meet(0, 80))[0], null);
+
+  console.log('\nSpeed bumps');
+  check('a bump is painted across all three lanes, at the sign', await run(() => {
+    emptyRoad(); const c = addCue('bump', 200); render();
+    const k = cv.width / CONFIG.W, y = screenY(c.worldY), yellow = at => [0, 1, 2].map(slot => {
+      let n = 0;
+      for (let x = -50; x <= 50; x += 4) {
+        const [r, g, b] = ctx.getImageData((slotCenterX(slot, c.worldY) + x) * k, at * k, 1, 1).data;
+        if (r > 180 && g > 120 && b < 90) n++;
+      }
+      return n > 8;
+    });
+    return [yellow(y + 8), yellow(y + 40)];
+  }), [[true, true, true], [false, false, false]]);
+
+  console.log('\nFaults cost a point');
+  check('50 of 50 cues with 3 faults is 94%', await run(() => {
+    emptyRoad(); G.completed = G.points = 50; const clean = pct();
+    G.scoredFaults = [{ id: 'F1' }, { id: 'F1' }, { id: 'F3' }]; return [clean, pct()]; }), [100, 94]);
+  check('going onto the pedestrian lane takes one off the score at once', await run(() => {
+    emptyRoad(40); G.completed = G.points = 20; const before = pct(); changeLane(-1); simulate(() => hold(40), { seconds: 0.5 });
+    return [before, pct()]; }), [100, 95]);
+  check('the score never goes below 0', await run(() => {
+    emptyRoad(); G.completed = 12; G.points = 1; G.scoredFaults = [{}, {}, {}]; return pct(); }), 0);
+  check('the end screen lists each fault with its tip', await run(() => {
+    emptyRoad(40); G.completed = G.points = 20; changeLane(-1); simulate(() => hold(40), { seconds: 6 }); finish('Test');
+    return document.getElementById('eLost').textContent.includes('−2' + FAULT_TIP.F1); }), true);
 
   console.log('\nPedestrian lane (F1)');
   check('going in: one fault', await run(() => {

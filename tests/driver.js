@@ -55,6 +55,7 @@ function inPage(){
     restart();
     G.cues = []; G.bends = []; G.traffic = []; G.cueIndex = CONFIG.totalCues; G.completed = 12;
     G.nextCueY = 1e9; G.nextTrafficY = G.nextOncomingY = 1e9; G.overtake.rollAt = 1e9;
+    G.walkers = []; G.nextWalkerY = 1e9;
     G.player.speed = speed; G.player.cruise = speed; G.player.moved = true;
   };
   window.addCue = (id, dist) => {

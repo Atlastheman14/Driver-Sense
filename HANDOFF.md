@@ -67,7 +67,7 @@ The page tests drive the Edge or Chrome already installed on the PC through `pla
 - **Traffic:** at most one moving vehicle in `G.traffic`: `oncoming`, `ahead` or `overtaker`.
 - **Overtaker:** before one appears, only "calm" cues are placed (no lane hazard, person, stop line or bend), so the player never needs the centre lane at the same moment. As a second safeguard it waits behind if something blocks the lane.
 - **Contact:** boxes of the drawn shapes, 4 px tolerance (`touching()`).
-- **Faults F1–F4:** detected, shown in the tip bar and stored in `G.scoredFaults`. `scoredFault()` already limits each to once per 5 s. **They do not lower the score yet: WP4 does that.**
+- **Faults F1–F4:** detected, shown in the tip bar and stored in `G.scoredFaults`. `scoredFault()` already limits each to once per 5 s.
 - **Endings:** `crash()` is contact only (CHOQUE). `endRun()` is everything else (NO APROBADO).
 - **Layout:** the `LAYOUT` table places both the canvas drawing and the page elements.
 - **Controls:** plain tap no longer changes lane; swipe is 8%; indicators cancel themselves; the run pauses when a phone is turned; the keyboard never resizes the stage.
@@ -85,7 +85,7 @@ New tips are in Spanish; older messages stay in English until WP5.
 
 **Tests added or changed**
 
-- `tests/road-tests.js` (new, 61 checks), `tests/layout-tests.js` (new, 40 checks).
+- `tests/road-tests.js` (new, 73 checks with the changes below), `tests/layout-tests.js` (new, 40 checks).
 - `tests/driver.js` (new): the scripted drivers both use.
 - `tests/wp1-tests.js`: its own scripted driver is replaced by the shared one, which knows the new lanes and signals.
 - `tests/serve.js` (new): serves `game-v2/` to a phone on the same Wi-Fi. Not a test.
@@ -95,6 +95,21 @@ New tips are in Spanish; older messages stay in English until WP5.
 **Notes for later work packages**
 
 - WP5 §5.0: walkers in `#24211D` on the road (`#3E3931`) have a contrast of 1.4:1, but the same section requires 3:1. Needs another colour or a light outline.
+
+## WP2 changes after Norman's first drive (2026-12-11)
+
+| Norman said | Change |
+|---|---|
+| Bends too gentle; go as far as possible without distortion | Bends lean the road up to about 13° (was 6°). The camera now keeps the visible road centred instead of following a point 250 px ahead; that is what makes room for it. Drift between bends doubled |
+| Traffic too quiet | About 63 vehicles per run (was 27), still one at a time (§2 no. 9). Oncoming cars start after 3 cues, not 8. Slow zones no longer empty the road |
+| Never met the overtaker | Every run has one, usually 25–45 s in. After that the chance is 0.44 per 45 s |
+| Side-road corners are square; show the sidewalk | Rounded corners, with the sidewalk following them into the side road |
+| Hitting a person on the shoulder should be an accident, or cost a point | People now walk on the pedestrian lane. Hitting one is CHOQUE at any speed. The painted walking figure is framed and faded so it is not mistaken for a person |
+| Speed bumps should be visible | Yellow and dark blocks across all three lanes, at the bump sign |
+
+**Brought forward from WP4 §4.1:** F1–F4 now lower the score by a point each, show "−1" on the road, and are listed with their tips on the end screen. WP4 still adds F5–F7, the discount, "Tus 3 lecciones" and the code.
+
+**For WP3:** `pedLaneStep` uses a walker on the same lane; build it on `G.walkers` and `drawWalker()`.
 
 ## v1 tests updated because a rule changed
 
@@ -107,7 +122,9 @@ None yet. All 17 v1 drives pass on the new road unchanged.
 | WP1 | The local board shows one row, your best finished run, not a list of past runs |
 | WP2 | Side roads every 1800–3200 px on each side, at least 200 px from any cue |
 | WP2 | Cars ahead appear 720 px ahead, slow to 40 km/h and turn off; oncoming cars appear 950 px ahead |
-| WP2 | No overtaker during the first 8 cues either, or in the last 8 |
+| WP2 | No overtaker in the last 8 cues |
+| WP2 | People on the pedestrian lane every 600–1600 px, walking at 5 km/h either way, never starting near a right side road |
+| WP2 | Side-road corners: 36 px sidewalk radius, 28 px at the end of the pedestrian lane |
 | WP2 | Once past, the overtaker pulls away at your speed + 45 km/h |
 | WP2 | Crossing into the oncoming lane shows a warning but is not a scored fault; 3 s there ends the run, as in v1 |
 | WP2 | Tips show for 3 s |
@@ -116,7 +133,11 @@ None yet. All 17 v1 drives pass on the new road unchanged.
 
 | WP | Value | From | To | Why |
 |---|---|---|---|---|
-| WP2 | `curve.amp` | [60, 100] | [60, 80] | At 100 the road leaves the canvas by 14 px; the limit is 8 |
+| WP2 | `curve.amp` | [60, 100] | [95, 115] | Norman: stronger bends. Beyond ±25%, at his request |
+| WP2 | `curve.bend` | [1200, 1600] | [800, 1100] | Same |
+| WP2 | `trafficGap` | [2600, 4200] | [900, 1900] | Norman: more traffic. Beyond ±25%, at his request |
+| WP2 | `oncomingGap` | [2800, 4600] | [300, 1300] | Same |
+| WP2 | `overtake.chance` | 0.35 | 0.44 | Same |
 
 ## Open questions
 

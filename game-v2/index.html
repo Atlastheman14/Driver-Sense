@@ -267,7 +267,7 @@ const CONFIG = {
   passMark: 80,
   discountMark: 90,       // earns the course discount (WP4)
 
-  ramp: { enabled: true, cues: 8 },      // no oncoming traffic for the first few cues
+  ramp: { enabled: true, cues: 3 },      // no oncoming traffic for the first few cues
 
   // Open road is fast so that zone limits are a real, deliberate slow-down
   // rather than a nudge. This is the "30% bigger gap" decision.
@@ -292,9 +292,10 @@ const CONFIG = {
   laneW: 112,           // width of one lane
   pedLaneW: 64, kerbW: 18,
   roadLeftX: 52,        // the road's left edge on the canvas, at the camera row
-  // Bends are 60-80 px, not 60-100: at 100 the road slides 72 px sideways on screen
-  // and leaves the canvas. [TUNABLE]
-  curve: { bend: [1200, 1600], amp: [60, 80], driftAmp: 30, driftLen: 2000 },
+  // Bends lean the road 8 to 13 degrees, as strong as they get with the whole road still
+  // on the canvas: the camera keeps the visible road centred, so a sideways shift of
+  // 115 px moves each end of the screen by half of that. [TUNABLE]
+  curve: { bend: [800, 1100], amp: [95, 115], driftAmp: 30, driftLen: 2000 },
   lessonGap: 1750,      // clear road after a lesson card (WP3)
 
   centreLaneMaxSec: 4,  // in the centre lane with nothing to get round
@@ -305,12 +306,13 @@ const CONFIG = {
   controlMaxOn: 10,      // seconds any indicator, light or wiper may stay on
   offRoadLimit: 3,       // attempts to steer off the road, in quick succession
   offRoadWindow: 5,      // seconds; scattered mistakes do not accumulate
-  trafficGap: [2600, 4200],     // [TUNABLE] px of road between cars ahead
-  oncomingGap: [2800, 4600],    // [TUNABLE]
+  // px of road between one vehicle and the next of its kind; still one at a time
+  trafficGap: [900, 1900],      // [TUNABLE]
+  oncomingGap: [300, 1300],     // [TUNABLE]
   trafficSpeed: [42, 76],
   oncomingSpeed: [50, 88],
-  // Someone overtakes you: at most once per 45 s. [TUNABLE] chance
-  overtake: { every: 45, chance: 0.35, warn: 2.5, faster: 20, backAt: 300 },
+  // Someone overtakes you: once early in every run, then at most once per 45 s. [TUNABLE] chance
+  overtake: { every: 45, chance: 0.44, warn: 2.5, faster: 20, backAt: 300 },
   bikeChance: 0.28,         // share of traffic that is a motorcycle
 
   stallLimit: 14, startLimit: 25,
@@ -362,8 +364,8 @@ const CUE_LIBRARY = [
     rule:'Slow to 40 km/h or less.', ok:g => g.player.speed <= 40 },
 
   { id:'bump', limit:35, cat:'warn', kind:'sign', face:'triangle', pict:'bump',
-    label:'Uneven road', hud:'BUMP 35',
-    rule:'Slow to 35 km/h or less.', ok:g => g.player.speed <= 35 },
+    label:'Speed bump', hud:'BUMP 35',
+    rule:'Slow to 35 km/h or less before the bump.', ok:g => g.player.speed <= 35 },
 
   /* ---- zones: a marked BAND of road, limit held from end to end ----- */
   { id:'pedX', cat:'zone', kind:'zone', face:'triangle', pict:'person',
@@ -499,14 +501,18 @@ function curveX(worldY){
     const away = Math.max(b.y0 - worldY, worldY - b.y0 - b.len, 0);
     drift *= ease(clamp((away - 300) / 800, 0, 1));
   }
-  return x + drift * c.driftAmp / 2 * Math.sin(Math.PI * worldY / c.driftLen + G.driftPhase);
+  return x + drift * c.driftAmp * Math.sin(Math.PI * worldY / c.driftLen + G.driftPhase);
 }
 /* How far the road has turned, for ctx.rotate() on anything drawn nose-up. */
 function roadAngle(worldY){ return Math.atan2(curveX(worldY + 1) - curveX(worldY - 1), 2); }
 
-/* The camera looks a little way up the road. Set once per frame by render(). */
+/* The camera keeps the visible stretch of road centred: halfway between where the road
+   is at the top of the screen and at the bottom. Set once per frame by render(). */
 let CAM_X = 0;
-function setCamera(){ CAM_X = curveX(G.player.worldY + 250); }
+function setCamera(){
+  const y = G.player.worldY;
+  CAM_X = (curveX(y + PLAYER_SCREEN_Y) + curveX(y + PLAYER_SCREEN_Y - CONFIG.H)) / 2;
+}
 function roadX(x, worldY){ return CONFIG.roadLeftX + x + curveX(worldY) - CAM_X; }
 function screenY(worldY){ return PLAYER_SCREEN_Y - (worldY - G.player.worldY); }
 function slotCenterX(slot, worldY){ return roadX(laneX(slot), worldY); }
@@ -544,8 +550,9 @@ function newState(){
     cueIndex: 0, completed: 0, points: 0,
     byCat: { sign:{p:0,n:0}, warn:{p:0,n:0}, zone:{p:0,n:0}, hazard:{p:0,n:0}, action:{p:0,n:0} },
     lastCueId: null, bag: [],
-    nextCueY: 1500, nextTrafficY: 1800, nextOncomingY: 2400,
-    overtake: { state: 'idle', rollAt: rand([10, 30]), y0: 0, warnUntil: 0, cruise: 0 },
+    nextCueY: 1500, nextTrafficY: 1400, nextOncomingY: 2000,
+    walkers: [], nextWalkerY: rand([700, 1300]),
+    overtake: { state: 'idle', rollAt: rand([8, 18]), y0: 0, warnUntil: 0, cruise: 0, count: 0 },
     scoredFaults: [], lastFault: {},
     flash: null, float: [], crashed: null, faults: 0, lost: [],
     sid: newSessionId(),
@@ -795,18 +802,39 @@ function spawnCue(){
   G.nextCueY = y + zoneLen + CONFIG.cueGap + Math.random() * CONFIG.cueGapJitter;
 }
 
+/* People walking on the pedestrian lane, where they belong. They never leave it, so
+   they are only in danger from a car that does. None start near a side road, where a
+   car may be turning off. */
+const WALK_SPEED = 5;                                        // km/h
+function moveWalkers(dt){
+  const p = G.player, at = p.worldY + 760;
+  if (at >= G.nextWalkerY
+      && !G.sideRoads.some(s => s.side === 'R' && Math.abs(s.y - at) < 360)) {
+    G.walkers.push({ worldY: at, dir: Math.random() < 0.5 ? 1 : -1, x: rand([-12, 12]), step: Math.random() * 7 });
+    G.nextWalkerY = at + rand([600, 1600]);                  // [DEFAULT]
+  }
+  for (const w of G.walkers) { w.worldY += w.dir * WALK_SPEED * CONFIG.pxPerKmh * dt; w.step += dt * 8; }
+  G.walkers = G.walkers.filter(w => w.worldY > p.worldY - 500);
+}
+function walkerBox(w){ return { x: laneX(-1) + w.x + curveX(w.worldY), y: w.worldY, w: 21, h: 46 }; }
+
 /* --- traffic: never more than one moving vehicle at a time ------------- */
 const AHEAD_AT = 720, ONCOMING_AT = 950;   // px ahead where they appear, above the screen
 const TURN_SPEED = 40, TURN_RATE = 2.2;    // km/h and rad/s while turning off
 const TURN_R = TURN_SPEED * CONFIG.pxPerKmh / TURN_RATE;
 
-function spawnTraffic(){
+function spawnTraffic(dt){
   const p = G.player, ov = G.overtake;
   const ramping = CONFIG.ramp.enabled && G.completed < CONFIG.ramp.cues;
-  planOvertake(ramping);
-  if (G.traffic.length || ov.state === 'warn'
-      || (ov.state === 'clearing' && p.worldY > ov.y0 - 1500)) return;
-  if (p.worldY + AHEAD_AT >= G.nextTrafficY && spawnAhead()) {
+  planOvertake();
+  if (G.traffic.length || ov.state === 'warn') return;
+  // gaps are in px of road; below 60 km/h they run down as if you were doing 60, or a
+  // slow zone would empty the road
+  const creep = Math.max(0, 60 - p.speed) * CONFIG.pxPerKmh * dt;
+  G.nextTrafficY -= creep; G.nextOncomingY -= creep;
+  const toOvertake = ov.state === 'clearing' ? ov.y0 - p.worldY : Infinity;   // keep the road free for it
+  if (toOvertake < 400) return;
+  if (toOvertake > 1500 && p.worldY + AHEAD_AT >= G.nextTrafficY && spawnAhead()) {
     G.nextTrafficY = p.worldY + AHEAD_AT + rand(CONFIG.trafficGap);
   } else if (!ramping && p.worldY + ONCOMING_AT >= G.nextOncomingY) {
     const bike = Math.random() < CONFIG.bikeChance * 0.6;
@@ -848,11 +876,11 @@ function turnOff(y0, y1){
 
 /* One possible overtake per 45 s. Once decided, only calm cues are placed until
    it is over ('clearing'); then the rear-view arrow shows ('warn'); then it passes. */
-function planOvertake(ramping){
+function planOvertake(){
   const p = G.player, ov = G.overtake, o = CONFIG.overtake;
-  if (ov.state === 'idle' && !ramping && G.t >= ov.rollAt) {
+  if (ov.state === 'idle' && G.t >= ov.rollAt) {
     ov.rollAt = G.t + o.every;
-    if (Math.random() < o.chance && G.cueIndex < CONFIG.totalCues - 8) {
+    if ((!ov.count || Math.random() < o.chance) && G.cueIndex < CONFIG.totalCues - 8) {
       ov.state = 'clearing'; ov.y0 = G.nextCueY - 350;
     }
   } else if (ov.state === 'clearing' && p.worldY >= ov.y0 && !G.traffic.length) {
@@ -868,6 +896,7 @@ function planOvertake(ramping){
 }
 function startOvertake(){
   const ov = G.overtake, o = CONFIG.overtake;
+  ov.count++;
   ov.state = 'warn'; ov.warnUntil = G.t + o.warn; ov.cruise = G.player.cruise;
   ov.rollAt = Math.max(ov.rollAt, G.t + o.every);
 }
@@ -985,9 +1014,10 @@ function update(dt){
 
   extendRoad();
   while (G.cues.length < 5 && G.cueIndex < CONFIG.totalCues) spawnCue();
-  spawnTraffic();
+  spawnTraffic(dt);
 
   moveTraffic(dt);
+  moveWalkers(dt);
 
   /* cues */
   for (const cue of G.cues) {
@@ -1182,6 +1212,8 @@ function checkCollisions(){
                  : v.kind === 'overtaker' ? 'Hit the car that was passing you'
                  : v.bike ? 'Hit a motorcycle' : 'Rear-end collision');
   }
+  if (G.walkers.some(w => touching(me, walkerBox(w))))
+    return crash('Hit a person on the pedestrian lane');
   for (const cue of G.cues) {
     const d = cue.def;
     if (d.kind !== 'hazard' || cue.hit || !touching(me, hazardBox(cue))) continue;
@@ -1199,7 +1231,7 @@ function currentSlotF(){
   return p.slotT >= 1 ? p.slot : p.slotFrom + (p.slot - p.slotFrom) * ease(p.slotT);
 }
 
-/* Faults that will cost a point each (scored from WP4 on). */
+/* Faults that cost a point each. */
 const FAULT_TIP = {
   F1: 'El carril peatonal es solo para peatones.',
   F2: 'El carril central no es para viajar. Regresa a tu carril.',
@@ -1211,6 +1243,7 @@ function scoredFault(id){
   if (last !== undefined && G.t - last < CONFIG.faultEvery) return;
   G.lastFault[id] = G.t;
   G.scoredFaults.push({ id, t: G.t, n: G.completed });
+  G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
   fault(FAULT_TIP[id]);
 }
 function fault(msg){ G.faults++; flash(msg, '#f7b955'); }
@@ -1236,7 +1269,7 @@ const LAYOUT = {
   lesson:     [40, 260, 500, 420],      // WP3
   tip:        [16, 648, 524, 744]
 };
-function rearArrowBox(carX){ return [carX - 100, 590, carX - 60, 630]; }
+function rearArrowBox(carX){ const x = Math.max(carX - 100, 4); return [x, 590, x + 40, 630]; }
 
 /* Nothing written on the canvas may be smaller than 13 px on the phone's screen. */
 let STAGE_W = CONFIG.W;                  // the stage's real width, set by fitStage()
@@ -1294,19 +1327,20 @@ function drawRoad(){
   band(DRIVE_X0 + 2, DRIVE_X0 + 5, -FAR, FAR, SCENE.line);
 
   // the walking figure painted on the pedestrian lane
+  // (framed and faded, so it reads as paint and not as someone standing there)
   ctx.save();
-  ctx.strokeStyle = ctx.fillStyle = SCENE.line; ctx.lineWidth = 3.5;
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = ctx.fillStyle = SCENE.line; ctx.lineWidth = 3;
   along(900, (w, y) => {
-    if (G.sideRoads.some(s => s.side === 'R' && Math.abs(s.y - w) < 110)) return;
-    figure(ctx, slotCenterX(-1, w), y, 46);
+    if (G.sideRoads.some(s => s.side === 'R' && Math.abs(s.y - w) < 175)) return;
+    ctx.save(); ctx.translate(slotCenterX(-1, w), y); ctx.rotate(roadAngle(w));
+    roundRectOn(ctx, -20, -30, 40, 60, 8); ctx.stroke();
+    figure(ctx, 0, 1, 38);
+    ctx.restore();
   });
   ctx.restore();
 
-  // side roads: 140 px gaps through the kerb and the pedestrian lane
-  for (const s of G.sideRoads) {
-    if (s.side === 'R') band(DRIVE_X1 - 2, ROAD_W + 260, s.y - 70, s.y + 70, SCENE.road);
-    else band(-260, DRIVE_X0 + 5, s.y - 70, s.y + 70, SCENE.road);
-  }
+  for (const s of G.sideRoads) if (Math.abs(screenY(s.y) - CONFIG.H / 2) < 700) drawSideRoad(s);
 
   // centre turn lane: solid yellow on the outside, broken yellow on the inside
   const DASH = 64, yellow = G.player.slot >= 2 ? '#ff5f57' : SCENE.centre;
@@ -1319,11 +1353,47 @@ function drawRoad(){
   });
 }
 
+/* A side road, 140 px wide, joining with rounded corners. The sidewalk follows each
+   corner round and runs on along the side road; the pedestrian lane stops at the mouth
+   with a rounded end. Points are [px across the road, px along it from the middle]. */
+const MOUTH = { half: 70, r: 36, pedR: 28 };          // corner radii [DEFAULT]
+function drawSideRoad(s){
+  const right = s.side === 'R', out = right ? 1 : -1;
+  const { half, r, pedR } = MOUTH, w = CONFIG.kerbW;
+  const kerb = right ? STRIPS.get(-2).x0 : STRIPS.get(3).x1;      // the sidewalk's edge on the road side
+  const cx = kerb + out * r, cy = half + r, far = kerb + out * 280;
+  // a quarter circle that starts along the main road and ends along the side road
+  const turn = (x, y, rad, e) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8 * Math.PI / 2;
+    return [x - out * rad * Math.cos(t), e * (y - rad * Math.sin(t))];
+  });
+  const trace = pts => { ctx.beginPath();
+    for (const [x, d] of pts) ctx.lineTo(roadX(x, s.y + d), screenY(s.y + d)); };
+
+  for (const e of [1, -1]) {
+    trace([...turn(cx, cy, r - w, e), [far, e * (half + w)], [far, e * half], ...turn(cx, cy, r, e).reverse()]);
+    ctx.fillStyle = SCENE.kerb; ctx.fill();
+  }
+  // from the main road into the mouth, then out along the side road
+  const side = e => right
+    ? [[DRIVE_X1 - 4, e * (cy + pedR)], ...turn(DRIVE_X1 + pedR, cy + pedR, pedR, e), ...turn(cx, cy, r, e), [far, e * half]]
+    : [[DRIVE_X0 + 6, e * cy], ...turn(cx, cy, r, e), [far, e * half]];
+  trace([...side(1), ...side(-1).reverse()]);
+  ctx.fillStyle = SCENE.road; ctx.fill();
+
+  // the white edge line follows the corner too
+  ctx.strokeStyle = SCENE.line; ctx.lineWidth = right ? 4 : 3;
+  for (const e of [1, -1]) {
+    trace(right ? [...turn(DRIVE_X1 + pedR, cy + pedR, pedR, e), [kerb, e * cy]] : turn(cx, cy, r + 3.5, e));
+    ctx.stroke();
+  }
+}
+
 /* Roadside posts give unambiguous forward motion. None stand in a side road. */
 function drawPosts(){
   along(150, (w, y) => {
     for (const [side, x] of [['L', -17], ['R', ROAD_W + 12]]) {
-      if (G.sideRoads.some(s => s.side === side && Math.abs(s.y - w) < 90)) continue;
+      if (G.sideRoads.some(s => s.side === side && Math.abs(s.y - w) < 125)) continue;
       const sx = roadX(x, w);
       ctx.fillStyle = SCENE.post; ctx.fillRect(sx, y - 14, 5, 26);
       ctx.fillStyle = SCENE.line; ctx.fillRect(sx, y - 14, 5, 7);
@@ -1342,6 +1412,9 @@ function render(){
 
   for (const cue of G.cues) if (cue.def.zone) drawZone(cue);
   for (const cue of G.cues) if (cue.boxStart !== null) drawStopBox(cue);
+  for (const cue of G.cues) if (cue.def.id === 'bump') drawBump(cue.worldY);
+
+  for (const w of G.walkers) drawWalker(w);
 
   for (const v of G.traffic) {
     const y = screenY(v.worldY);
@@ -1371,7 +1444,7 @@ function render(){
   /* --- the lamps themselves, overhead so they sit above the traffic ---- */
   along(LAMP_SPACING, (w, y) => {
     const lit = litAt(w), right = lampSide(w) > 0;
-    if (lit <= 0 || G.sideRoads.some(s => Math.abs(s.y - w) < 90)) return;
+    if (lit <= 0 || G.sideRoads.some(s => Math.abs(s.y - w) < 125)) return;
     const baseX = roadX(right ? ROAD_W + 16 : -16, w), headX = roadX(right ? ROAD_W - 62 : 46, w);
     ctx.globalAlpha = 0.4 + 0.5 * lit;
     ctx.strokeStyle = '#8b8372'; ctx.lineWidth = 5;
@@ -1416,9 +1489,9 @@ function drawHUDOverlays(){
   for (const f of G.float) {
     const k = (G.t - f.at);
     ctx.globalAlpha = 1 - k;
-    ctx.fillStyle = f.pts ? '#43d17c' : '#ff5f57';
+    ctx.fillStyle = f.pts > 0 ? '#43d17c' : '#ff5f57';
     ctx.font = font(700, 32);
-    ctx.fillText(f.pts ? '+1' : '0', CONFIG.W / 2, f.y - k * 60);
+    ctx.fillText(f.pts > 0 ? '+1' : f.pts < 0 ? '−1' : '0', CONFIG.W / 2, f.y - k * 60);
     ctx.globalAlpha = 1;
   }
   if (G.flash) drawTip(G.flash);
@@ -1519,6 +1592,15 @@ function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null } = 
     if (!isPlayer) ctx.fillRect(ix, h/2 - 19, 7, 13);        // seen from behind
   }
   ctx.restore();
+}
+
+/* A speed bump (túmulo) across all three lanes, in yellow and dark blocks. */
+function drawBump(w){
+  const n = 12, step = (DRIVE_X1 - DRIVE_X0) / n;
+  band(DRIVE_X0, DRIVE_X1, w - 19, w - 13, 'rgba(0,0,0,.4)');            // its shadow
+  for (let i = 0; i < n; i++)
+    band(DRIVE_X0 + i * step, DRIVE_X0 + (i + 1) * step, w - 14, w + 14, i % 2 ? SCENE.centre : '#24211D');
+  band(DRIVE_X0, DRIVE_X1, w + 2, w + 6, 'rgba(255,255,255,.35)');       // light on the crown
 }
 
 /* The box to stop in, and the line itself: your lane only. */
@@ -1824,6 +1906,20 @@ function drawSignFace(c, def, s){
   c.restore();
 }
 
+/* Someone walking: dark on the pale lane, a bright shirt, a shadow, moving legs. */
+function drawWalker(w){
+  const y = screenY(w.worldY), k = Math.sin(w.step) * 7;
+  if (y < -40 || y > CONFIG.H + 40) return;
+  ctx.save(); ctx.translate(slotCenterX(-1, w.worldY) + w.x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.beginPath(); ctx.ellipse(3, 21, 12, 4, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = ctx.fillStyle = '#24211D'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-k, 20); ctx.moveTo(0, 4); ctx.lineTo(k, 20);
+  ctx.moveTo(0, -8); ctx.lineTo(k * 1.2, 2); ctx.moveTo(0, -8); ctx.lineTo(-k * 1.2, 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -18, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#B23A2B'; roundRectOn(ctx, -5, -12, 10, 17, 4); ctx.fill();
+  ctx.restore();
+}
 function figure(c, x, y, h){
   c.save(); c.translate(x, y);
   c.beginPath(); c.arc(0, -h*0.42, h*0.16, 0, 7); c.fill();
@@ -1856,7 +1952,8 @@ function drawRain(a){
 
 /* --- 8. SCORING, SCREENS, GUIDE --------------------------------------- */
 function pct(){
-  return Math.round(G.points / Math.max(1, G.completed * CONFIG.pointsPerCue) * 100);
+  return Math.round(Math.max(0, G.points - G.scoredFaults.length)
+                    / Math.max(1, G.completed * CONFIG.pointsPerCue) * 100);
 }
 
 function finish(reason){
@@ -1877,7 +1974,7 @@ function finish(reason){
   }
   $('eSub').textContent = `${G.points} of ${G.completed} points · `
     + `${Math.min(G.completed, CONFIG.totalCues)} of ${CONFIG.totalCues} cues completed`
-    + (G.faults ? ` · ${G.faults} faults` : '');
+    + (G.scoredFaults.length ? ` · −${G.scoredFaults.length} for driving faults` : '');
   const v = $('eVerdict');
   const passed = !reason && G.completed >= CONFIG.totalCues && p >= CONFIG.passMark;
   v.textContent = G.crashed ? '' : passed ? 'APROBADO' : 'NO APROBADO';
@@ -1929,6 +2026,16 @@ function finish(reason){
     h.className = 'lostHead';
     h.textContent = 'Nothing missed — every cue you reached was driven correctly.';
     ml.appendChild(h);
+  }
+
+  // driving faults: one row per kind, with its tip
+  for (const id of Object.keys(FAULT_TIP)) {
+    const times = G.scoredFaults.filter(f => f.id === id).length;
+    if (!times) continue;
+    const row = document.createElement('div'); row.className = 'lostRow';
+    const a = document.createElement('span'); a.className = 'ln'; a.textContent = '−' + times;
+    const b = document.createElement('span'); b.className = 'lw'; b.textContent = FAULT_TIP[id];
+    row.appendChild(a); row.appendChild(b); ml.appendChild(row);
   }
 
   /* Record the session. Display only — this stays in the browser. */
