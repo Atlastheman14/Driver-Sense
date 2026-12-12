@@ -62,7 +62,8 @@ async function main(){
       const real = ctx.fillText;
       ctx.fillText = function(t, x, y){
         const px = parseFloat(ctx.font.match(/([\d.]+)px/)[1]) * k;
-        if (px < 12.95) small.add(t + ' ' + px.toFixed(1));
+        // the regulation small print on a speed panel is part of the sign; its number is not exempt
+        if (px < 12.95 && !/^(VELOCIDAD|MÁXIMA|km\/h)$/.test(t)) small.add(t + ' ' + px.toFixed(1));
         real.call(ctx, t, x, y);
       };
       const realWrap = wrapText;
@@ -70,12 +71,11 @@ async function main(){
       for (const def of CUE_LIBRARY) for (const state of def.zone ? ['open', 'inzone'] : ['open']) for (const speed of [20, 100]) {
         emptyRoad(speed); const c = addCue(def.id, state === 'open' ? 260 : -230); c.state = state; render();
         if (state === 'inzone') {
-          const zoneText = speed > c.def.zone.limit ? 'TOO FAST — MAX ' + c.def.zone.limit : c.def.hud;
+          const zoneText = speed > c.def.zone.limit ? 'MUY RÁPIDO — MÁX ' + c.def.zone.limit : c.def.hud;
           ctx.font = font(800, 13); if (ctx.measureText(zoneText).width > LAYOUT.zone[2] - LAYOUT.zone[0] - 8) wide.add(zoneText);
         }
       }
-      const tips = [...Object.values(FAULT_TIP), 'Stay on the road — once more ends the run',
-        ...CUE_LIBRARY.map(d => d.label + ' — still above 30 km/h when you reached them')];
+      const tips = [...Object.values(FAULT_TIP), 'Stay on the road — once more ends the run', ...CUE_LIBRARY.map(d => d.tip)];
       for (const t of tips) { emptyRoad(); flash(t, '#fff'); render(); if (window.__lines > 2) long.add(t); }
       ctx.fillText = real; window.wrapText = realWrap;
       return { small: [...small], wide: [...wide], long: [...long] };

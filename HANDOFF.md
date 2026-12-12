@@ -9,10 +9,9 @@ All v2 work is on branch `v2`. v1 at `game/` stays live and unchanged.
 |---|---|---|
 | Once, before the first run | `npm install` | `npm install` |
 | v2, everything (default) | `node tests/run-all.js` | `node tests/run-all.js` |
-| v1, the scripted drives only | `$env:GAME='game/index.html'; node tests/scoring-tests.js; Remove-Item Env:GAME` | `GAME=game/index.html node tests/scoring-tests.js` |
 | Play v2 on a phone, same Wi-Fi | `node tests/serve.js` | `node tests/serve.js` |
 
-`GAME` is a path relative to the repo root. From WP1 on, `run-all.js` is for v2 only: the newer tests check that v1 features are gone, so they fail on v1 by design.
+`GAME` is a path relative to the repo root. The tests are for v2 only. v1's own drives are in git at `09c9a0f:tests/scoring-tests.js`.
 
 The page tests drive the Edge or Chrome already installed on the PC through `playwright-core`, the only dev dependency. Nothing from `node_modules/` ships with the game.
 
@@ -111,9 +110,60 @@ New tips are in Spanish; older messages stay in English until WP5.
 
 **For WP3:** `pedLaneStep` uses a walker on the same lane; build it on `G.walkers` and `drawWalker()`.
 
+## WP3 — Cues, hazards and signs (2026-12-11)
+
+**Decisions by Norman**
+
+- **360 s, 50 cues.** Locked decision 5 said 300 s; 50 cues no longer fit with the longer warnings and lesson cards.
+- The person in the road crosses, instead of standing still.
+- The traffic-lights sign is removed, as well as the tunnel.
+- The hazard values below, two of them beyond ±25%.
+
+**What changed** (all in `game-v2/index.html`)
+
+- **Hazards:** `ACTORS` holds one script per moving hazard. `hazardBoxes()` gives the boxes you can touch; drawing uses the same script, so what you see is what you can hit.
+- **Cues:** every cue has its warning distance, Spanish name and tip. `rule` keeps the English text for WP5.
+- **Bag:** each cue twice, speed limits once, never the same cue twice running.
+- **Ghost, lesson cards, reckless driver:** as the order describes.
+- **Traffic:** `roadToQuiet()` is the one place that decides when the road must be empty: someone crossing, a lesson card, the reckless driver or an overtake.
+- **Signs:** redrawn after the course's drawings in `figuras-nc/` (Núcleo Común 2). The order names `figuras/`, which has none of these signs.
+
+**Where this differs from the change order**
+
+| Order | Built | Why |
+|---|---|---|
+| Dog 450 px, 90 px/s, 0.6 s pause | 500, 110, 0.45 | As written, a driver who does everything right still hits it |
+| Chickens 500 px, 60 px/s, 40 px apart | 700, 75, in a loose bunch | Same |
+| Walker 500 px, stays 1.2 s | 620, 0.95 s | Same |
+| Side-road car 600 px, waits 2.0 s | 900, 1.3 s | Same |
+| 35 km/h cues announced at 1000 px | 1050 | 1000 leaves 3 px to spare, less than one frame |
+| Pothole: any contact loses | Rolling over it at ≤ 30 wins | Otherwise "slow to 30" could never win |
+| No traffic near vehicle hazards | Also none while a person or animal crosses | Oncoming cars would drive over them |
+| Reckless driver at any cue from 12 to 40 | Not at 20, 30 or 40 | Those cues are followed by a lesson card |
+| Tick sound for the reckless driver | Not yet | WP8 builds the sound |
+
+**Tests added or changed**
+
+- `tests/cue-tests.js` (new, 62 checks), `tests/fairness-tests.js` (new, 27 checks: 200 approaches per hazard).
+- `tests/road-tests.js`, `tests/layout-tests.js`: updated for 360 s, the new driver, hazard side roads and Spanish texts. The small print on a speed panel is exempt from the 13 px rule; its number is not.
+
+**Notes for later work packages**
+
+- **WP4:** the score on screen counts a cue when it is announced, not when it is judged, so it dips until you reach each cue. v1 behaviour, more visible now that warnings are longer.
+- **WP6:** the score board's SQL must accept `duration_s` up to the time limit, not 300.
+- **WP7:** rain and night runs are limited to 60 km/h. A driver cruising at 60 needs about 362 s, so those runs do not fit in 360 s.
+
 ## v1 tests updated because a rule changed
 
-None yet. All 17 v1 drives pass on the new road unchanged.
+All in `tests/scoring-tests.js`, WP3. Still 17 cases.
+
+| Old case | Now | Rule that changed |
+|---|---|---|
+| Lights on / nothing pressed for the tunnel | Wipers on / not on in the rain | Tunnel removed |
+| Pothole in the other lane, moves into it | Moves round it, then back into it | Lane hazards are always in your lane |
+| Stopped car in the other lane, swerves into it | Moves over, then swerves back into it | Same |
+| Person: brakes to 28 and moves over | Brakes to 28 and lets them cross | The person crosses |
+| Person: brakes to 28 but rolls into them | Creeps up at 28 and touches them anyway | Same |
 
 ## `[DEFAULT]` values chosen during the build
 
@@ -141,4 +191,5 @@ None yet. All 17 v1 drives pass on the new road unchanged.
 
 ## Open questions
 
+- **Is 360 s enough?** Careful drivers finish in about 300 s (slowest 315 of 150 runs) and a slower one in 335 (352). A timid one, about 60 km/h and well under every limit, went over 360 s in 103 of 150 runs. 420 s would cover them, and the rain and night runs of WP7.
 - The start screen shows **v2.0-dev** until release. Norman picks the release number in WP9.

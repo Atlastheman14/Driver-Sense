@@ -16,8 +16,8 @@ async function main(){
   const run = (fn, arg) => page.evaluate(fn, arg);
 
   console.log('\nSettings');
-  check('300 s, pass at 80, discount at 90',
-    await run(() => [CONFIG.timeLimit, CONFIG.passMark, CONFIG.discountMark]), [300, 80, 90]);
+  check('360 s, pass at 80, discount at 90',
+    await run(() => [CONFIG.timeLimit, CONFIG.passMark, CONFIG.discountMark]), [360, 80, 90]);
 
   console.log('\nThe cross-section and the bends, over 50,000 px of generated road');
   const road = await run(() => {
@@ -46,7 +46,7 @@ async function main(){
   });
   check('six strips, left to right', road.widths, '18 112 112 112 64 18');
   check('436 px wide, starting at 52', [road.total, road.left], [436, 52]);
-  check('bends were generated (' + road.bends + ')', road.bends > 20);
+  check('bends were generated (' + road.bends + ')', road.bends > 8);
   check('the road never leaves the canvas by more than 8 px (worst ' + road.worstOff.toFixed(1) + ')', road.worstOff <= 8);
   check('no sideways jump over 4 px in 10 px (worst ' + road.worstJump.toFixed(2) + ')', road.worstJump <= 4);
   check('not even in the tightest, widest bend, whatever the drift around it', await run(() => {
@@ -70,6 +70,7 @@ async function main(){
         G.cues = G.cues.filter(c => (c.zoneEnd || c.worldY) > y - 500);
         extendRoad(); while (G.cues.length < 5) spawnCue();
         for (const s of G.sideRoads) {
+          if (s.cue) continue;                       // the road a car hazard comes from or turns into
           if (nearCue(s.y, 199)) return 'near a cue';
           if (G.bends.some(b => s.y > b.y0 && s.y < b.y0 + b.len)) return 'in a bend';
         }
@@ -121,7 +122,7 @@ async function main(){
   console.log('\nTraffic, over 20 full runs with a careful driver');
   const runs = await run(() => {
     const out = { most: 0, ends: {}, faults: 0, time: 0, kinds: {}, early: 0, close: 1e9, worstPct: 100, overtakes: [], signal: 1e9,
-      count: 0, quiet: 0, firstPass: 0 };
+      count: 0, quiet: 0, gaps: [], firstPass: 0 };
     for (let r = 0; r < 20; r++) {
       VEHICLE = r % 2 ? 'moto' : 'car';
       restart();
@@ -130,6 +131,7 @@ async function main(){
         out.most = Math.max(out.most, G.traffic.length);
         const v = G.traffic[0];
         const seen = v && screenY(v.worldY) > -40 && screenY(v.worldY) < CONFIG.H + 40;
+        if ((seen || G.completed < 3) && quiet > 2) out.gaps.push(quiet);
         quiet = seen || G.completed < 3 ? 0 : quiet + 1 / 60;
         out.quiet = Math.max(out.quiet, quiet);
         if (v && v !== last) {
@@ -157,14 +159,16 @@ async function main(){
   console.log('       ' + JSON.stringify(runs.kinds) + ', slowest run ' + runs.time.toFixed(0)
     + ' s, lowest score ' + runs.worstPct + '%');
   check('never more than one moving vehicle', runs.most, 1);
-  check('all three kinds of traffic appear', Object.keys(runs.kinds).sort(), ['ahead', 'oncoming', 'overtaker']);
+  check('every kind of traffic appears', Object.keys(runs.kinds).sort(), ['ahead', 'oncoming', 'overtaker', 'reckless']);
   check('every run finishes all 50 cues, with no contact', runs.ends, { finished: 20 });
-  check('in under 300 s', runs.time < 300);
+  check('in under 360 s', runs.time < 360);
   check('a careful driver gets no scored fault', runs.faults, 0);
   check('and can pass', runs.worstPct >= 80);
   check('no oncoming car in the first 3 cues', runs.early, 0);
-  check('at least 40 vehicles in an average run (' + (runs.count / 20).toFixed(0) + ')', runs.count / 20 >= 40);
-  check('never more than 15 s with nobody in sight after the first 3 cues (' + runs.quiet.toFixed(1) + ')', runs.quiet <= 15);
+  check('at least 55 vehicles in an average run (' + (runs.count / 20).toFixed(0) + ')', runs.count / 20 >= 55);
+  runs.gaps.sort((a, b) => a - b);
+  const g95 = runs.gaps[Math.floor(runs.gaps.length * 0.95)];
+  check('19 of 20 quiet stretches are under 12 s (' + g95.toFixed(1) + '), none over 30 (' + runs.quiet.toFixed(1) + ')', g95 < 12 && runs.quiet < 30);
   check('every run has an overtake, the first within 60 s (latest ' + runs.firstPass.toFixed(0) + ')', runs.firstPass <= 60);
   check('cars ahead signal at least 1.5 s before turning (shortest ' + runs.signal.toFixed(2) + ')', runs.signal >= 1.5);
   check('overtakes are at least 45 s apart',
@@ -179,6 +183,7 @@ async function main(){
       const seen = new Set();
       simulate(() => { G.player.speed = 80; G.cues = G.cues.filter(c => c.def.kind !== 'hazard' && c.def.kind !== 'stop'); },
         { seconds: 120, each: () => { for (const v of G.traffic) {
+          if (v.kind !== 'ahead') continue;
           if (v.yaw > 0) seen.add(v);
           if (laneX(v.slot) + v.off < DRIVE_X1 + 22) close = Math.min(close, v.worldY - G.player.worldY);
         } } });

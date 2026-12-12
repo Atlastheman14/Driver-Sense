@@ -12,8 +12,7 @@ function inPage(){
     let target = CONFIG.openRoad - 1, want = 0;
     for (const c of G.cues) {
       const d = c.def, dist = c.worldY - p.worldY;
-      if ((LANE_BLOCKERS.has(d.id) && dist < 560 && dist > -110)
-          || (d.id === 'pedestrian' && dist < 300 && dist > -80)) want = 1;
+      if (d.blocks && dist < 560 && c.endY - p.worldY > -110) want = 1;
       if (c.state !== 'open' && c.state !== 'inzone') continue;
       const limit = d.zone ? d.zone.limit : d.limit || d.slow;
       if (limit) target = Math.min(target, limit - 2);
@@ -55,17 +54,17 @@ function inPage(){
     restart();
     G.cues = []; G.bends = []; G.traffic = []; G.cueIndex = CONFIG.totalCues; G.completed = 12;
     G.nextCueY = 1e9; G.nextTrafficY = G.nextOncomingY = 1e9; G.overtake.rollAt = 1e9;
-    G.walkers = []; G.nextWalkerY = 1e9;
+    G.walkers = []; G.nextWalkerY = 1e9; G.sideRoads = []; G.nextSide = { R: 1e9, L: 1e9 };
+    G.lessons = []; G.ghost = null; G.recklessAt = 99;
     G.player.speed = speed; G.player.cruise = speed; G.player.moved = true;
   };
   window.addCue = (id, dist) => {
-    const def = CUE_LIBRARY.find(d => d.id === id), y = G.player.worldY + dist;
-    const len = def.bend ? 1400 : def.zone ? def.zone.len : 0;
-    if (def.bend) G.bends.push({ y0: y, len, amp: def.bend * CONFIG.curve.amp[1] });
-    const cue = { def, n: 1, worldY: y, zoneEnd: def.zone ? y + len : null,
-      boxStart: def.kind === 'stop' ? y - CONFIG.stopBoxLen : null, boxEnd: def.kind === 'stop' ? y : null,
-      slot: def.kind === 'hazard' ? 0 : null, state: 'pending', tOpen: 0, tSatisfied: -1, scored: false,
-      entered: false, violated: false, stoppedInBox: false, runT: 0, runX: def.running ? 1 : 0 };
+    const cue = newCue(CUE_LIBRARY.find(d => d.id === id), 1, G.player.worldY + dist);
+    if (cue.def.bend) {                     // the widest bend, a fixed length
+      const b = G.bends[G.bends.length - 1];
+      b.amp = cue.def.bend * CONFIG.curve.amp[1]; b.len = 1000;
+      cue.endY = cue.zoneEnd = cue.worldY + 1000;
+    }
     G.cues.push(cue);
     return cue;
   };

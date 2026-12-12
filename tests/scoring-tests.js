@@ -70,14 +70,11 @@ vm.runInContext(SRC, ctx, { filename: GAME + '<script>' });
 vm.runInContext(`
   /* One cue, 1200px ahead, car at 80 km/h, no traffic. drive(G, cue, dist) is
      called every frame before update(); it is the scripted driver. */
-  function __trial(id, drive, hazSlot){
+  function __trial(id, drive){
     restart(); G.phase = 'running';
     const def = CUE_LIBRARY.find(d => d.id === id);
     G.cues = []; G.traffic = []; G.nextTrafficY = 1e9; G.nextOncomingY = 1e9;
-    const cue = { def, n: 1, worldY: G.player.worldY + 1200, zoneEnd: null,
-      boxStart: null, boxEnd: null, slot: def.kind === 'hazard' ? (hazSlot || 0) : null,
-      state: 'pending', tOpen: 0, tSatisfied: -1, scored: false, entered: false,
-      violated: false, stoppedInBox: false, runT: 0, runX: def.running ? 1 : 0 };
+    const cue = newCue(def, 1, G.player.worldY + 1200);
     G.cues.push(cue); G.cueIndex = CONFIG.totalCues - 1;   // nothing else spawns
     G.player.moved = true; G.player.speed = 80;
     for (let i = 0; i < 1200 && !cue.scored && G.phase === 'running'; i++) {
@@ -91,8 +88,8 @@ vm.runInContext(`
   const __brakeTo = (G, v) => { G.player.speed = Math.max(v, G.player.speed - CONFIG.brake / 60); };
   const __open = c => c.state !== 'pending';
 `, ctx);
-const trial = (id, driverSrc, hazSlot) =>
-  vm.runInContext(`__trial(${JSON.stringify(id)}, ${driverSrc}, ${hazSlot || 0})`, ctx);
+const trial = (id, driverSrc) =>
+  vm.runInContext(`__trial(${JSON.stringify(id)}, ${driverSrc})`, ctx);
 
 /* ---------- results ---------------------------------------------------- */
 let pass = 0, fail = 0;
@@ -113,38 +110,37 @@ expect('ignores the 40 sign at 80',
   trial('lim40', '(G,c,d) => {}'), 'lost', 'still above 40 km/h at the sign');
 
 console.log('\nVehicle controls');
-expect('switches the lights on for the tunnel',
-  trial('tunnel', '(G,c,d) => { if (c.state === "open" && !G.controls.lights) press("lights"); }'), 'point');
-expect('presses nothing for the tunnel',
-  trial('tunnel', '(G,c,d) => {}'), 'lost', 'the right control was not used in time');
+expect('slows to 58 and switches the wipers on for the rain',
+  trial('rain', '(G,c,d) => { if (__open(c)) { __brakeTo(G, 58); if (!G.controls.wipers) press("wipers"); } }'), 'point');
+expect('slows to 58 for the rain but never uses the wipers',
+  trial('rain', '(G,c,d) => { if (__open(c)) __brakeTo(G, 58); }'), 'lost', 'the wipers were not on');
 
 console.log('\nLane hazards: where you are when you reach them');
 expect('pothole in your lane, steers round it',
-  trial('pothole', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }', 0), 'point');
+  trial('pothole', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
 expect('pothole in your lane, drives into it',
-  trial('pothole', '(G,c,d) => {}', 0), 'lost', 'drove into it');
-expect('pothole in the other lane, then moves into it',
-  trial('pothole', '(G,c,d) => { if (d < 200 && G.player.slot === 0) changeLane(1); }', 1),
+  trial('pothole', '(G,c,d) => {}'), 'lost', 'drove into it');
+expect('pothole: moves round it, then back into it',
+  trial('pothole', '(G,c,d) => { if (d < 400 && d > 200 && G.player.slot === 0) changeLane(1); if (d < 150 && G.player.slot === 1) changeLane(-1); }'),
   'lost', 'drove into it');
 expect('cones in your lane, moves over',
-  trial('cones', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }', 0), 'point');
+  trial('cones', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
 expect('stopped car in your lane, moves over',
-  trial('stopped', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }', 0), 'point');
-expect('stopped car in the other lane, swerves into it at 80',
-  trial('stopped', '(G,c,d) => { if (d < 150 && G.player.slot === 0) changeLane(1); }', 1),
+  trial('stopped', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
+expect('stopped car: moves over, then swerves back into it at 80',
+  trial('stopped', '(G,c,d) => { if (d < 450 && d > 250 && G.player.slot === 0) changeLane(1); if (d < 200 && G.player.slot === 1) changeLane(-1); }'),
   'crash', 'Hit a stopped vehicle');
 
 console.log('\nPeople: slow to 30 and do not touch them');
-expect('person: brakes to 28 and moves over',
-  trial('pedestrian', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); if (d < 300 && G.player.slot === 0) changeLane(1); }', 0),
-  'point');
-expect('person: brakes to 28 but rolls into them',
-  trial('pedestrian', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); }', 0), 'lost', 'drove into it');
+expect('person: brakes to 28 and lets them cross',
+  trial('pedestrian', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); }'), 'point');
+expect('person: creeps up at 28 and touches them anyway',
+  trial('pedestrian', '(G,c,d) => { if (__open(c)) G.player.speed = 28; if (d < 70 && c.clock > 0.6) c.clock = 0.6; }'), 'lost', 'drove into it');
 expect('person: swerves round at 80',
-  trial('pedestrian', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }', 0),
+  trial('pedestrian', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'),
   'lost', 'still above 30 km/h when you reached them');
 expect('person: drives into them at 80',
-  trial('pedestrian', '(G,c,d) => {}', 0), 'crash', 'Hit a pedestrian');
+  trial('pedestrian', '(G,c,d) => {}'), 'crash', 'Hit a pedestrian');
 expect('child: brakes to 28',
   trial('child', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); }'), 'point');
 expect('child: keeps 80',

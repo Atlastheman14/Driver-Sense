@@ -151,7 +151,7 @@
 
   <div id="hud">
     <div class="chip"><small>Speed</small><b id="hSpeed">0</b></div>
-    <div class="chip" id="cTime"><b id="hTime">5:00</b><small><span id="hCue">0</span>/50</small></div>
+    <div class="chip" id="cTime"><b id="hTime">6:00</b><small><span id="hCue">0</span>/50</small></div>
     <div class="chip"><small>Score</small><b id="hScore">—</b></div>
   </div>
   <button id="btnPause" aria-label="Pause">❚❚</button>
@@ -263,7 +263,7 @@ const CONFIG = {
   totalCues: 50,
   pointsPerCue: 1,
   minCuesForScore: 10,
-  timeLimit: 300,         // seconds. Not finishing all 50 cues in time is a failure.
+  timeLimit: 360,         // seconds. Not finishing all 50 cues in time is a failure.
   passMark: 80,
   discountMark: 90,       // earns the course discount (WP4)
 
@@ -280,7 +280,6 @@ const CONFIG = {
   pxPerKmh: 6.2,         // world scrolls faster: the same speeds, less dawdling
                          // between cues, and less time to react to each
 
-  cueOpenDist: 720,     // how far ahead a cue becomes legible (window opens)
   cueGap: 540,          // min gap after a cue/zone ends
   cueGapJitter: 200,
 
@@ -324,144 +323,183 @@ const CONFIG = {
 const PLAYER_SCREEN_Y = CONFIG.H * 0.62;    // player sits nearer the middle now
 
 /* --- 2. CUE LIBRARY --------------------------------------------------
- * kind: 'sign' | 'zone' | 'hazard' | 'stop'
- * ok(g): is the driver doing the right thing right now?
+ * kind: 'sign' | 'zone' | 'hazard' | 'stop' | 'reckless'
+ * openDist: how far ahead the cue is announced. Braking distance from 80 plus one
+ *           full second to react, rounded up (change order WP3 §3.2).
+ * ok(g):    is the driver doing the right thing at the moment it is judged?
+ * half:     comes up half as often as the others.
+ * label and tip are what the player reads; rule is the English text for WP5.
+ *
+ * Hazards that move: the actor sets off when the car's front is `from` px away.
+ * Those distances and speeds are set so that a driver at 80 who takes a whole second
+ * to react, then brakes to `slow` and stays in lane, arrives just after it is clear.
  * ------------------------------------------------------------------- */
+const under = v => g => g.player.speed <= v;
+const inCentre = g => g.player.slot === 1;
 const CUE_LIBRARY = [
-  /* ---- regulatory ------------------------------------------------- */
-  // A stop needs far more warning than anything else: from the open road you
-  // must shed all 80 km/h *and* still be inside a 170px box. With the standard
-  // window that is arithmetically impossible, so this sign gets its own.
-  { id:'stopline', cat:'sign', kind:'stop', face:'octagon', pict:'STOP', openDist:1000,
-    label:'Stop line', hud:'STOP',
+  /* ---- signs you must obey ----------------------------------------- */
+  { id:'stopline', cat:'sign', kind:'stop', face:'octagon', openDist:1150,
+    label:'Alto', hud:'ALTO',
     rule:'Come to a full stop inside the marked box before the line.',
-    ok:g => g.player.speed <= CONFIG.stopSpeed },
+    tip:'Detente por completo dentro de la caja, antes de la línea.',
+    ok:under(CONFIG.stopSpeed) },
 
-  { id:'lim80', limit:80, cat:'sign', kind:'sign', face:'redring', pict:'80',
-    label:'Speed limit 80', hud:'MAX 80',
-    rule:'Be at 80 km/h or less.', ok:g => g.player.speed <= 80 },
+  { id:'lim80', half:true, limit:80, cat:'sign', kind:'sign', face:'speed', pict:'80', openDist:720,
+    label:'Velocidad máxima 80', hud:'MÁX 80',
+    rule:'Be at 80 km/h or less.', tip:'Pasa la señal a 80 km/h o menos.', ok:under(80) },
 
-  { id:'lim60', limit:60, cat:'sign', kind:'sign', face:'redring', pict:'60',
-    label:'Speed limit 60', hud:'MAX 60',
-    rule:'Be at 60 km/h or less.', ok:g => g.player.speed <= 60 },
+  { id:'lim60', half:true, limit:60, cat:'sign', kind:'sign', face:'speed', pict:'60', openDist:800,
+    label:'Velocidad máxima 60', hud:'MÁX 60',
+    rule:'Be at 60 km/h or less.', tip:'Baja a 60 km/h o menos antes de la señal.', ok:under(60) },
 
-  { id:'lim40', limit:40, cat:'sign', kind:'sign', face:'redring', pict:'40',
-    label:'Speed limit 40', hud:'MAX 40',
-    rule:'Be at 40 km/h or less.', ok:g => g.player.speed <= 40 },
+  { id:'lim40', half:true, limit:40, cat:'sign', kind:'sign', face:'speed', pict:'40', openDist:1000,
+    label:'Velocidad máxima 40', hud:'MÁX 40',
+    rule:'Be at 40 km/h or less.', tip:'Baja a 40 km/h o menos antes de la señal.', ok:under(40) },
 
-  { id:'signals', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'signals',
-    label:'Traffic signals ahead', hud:'SIGNALS 40',
-    rule:'Slow to 40 km/h or less and expect to stop.',
-    ok:g => g.player.speed <= 40 },
-
-  { id:'cyclists', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'cycle',
-    label:'Cyclists', hud:'CYCLISTS 40',
+  /* ---- warnings ---------------------------------------------------- */
+  { id:'cyclists', limit:40, cat:'warn', kind:'sign', face:'diamond', pict:'cycle', openDist:1000,
+    label:'Ciclistas', hud:'CICLISTAS 40',
     rule:'Slow to 40 km/h or less and leave room.',
-    ok:g => g.player.speed <= 40 },
+    tip:'Baja a 40 y pasa abierto: un ciclista puede moverse sin avisar.', ok:under(40) },
 
-  { id:'animals', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'animal',
-    label:'Animals crossing', hud:'ANIMALS 40',
-    rule:'Slow to 40 km/h or less.', ok:g => g.player.speed <= 40 },
+  { id:'animals', limit:40, cat:'warn', kind:'sign', face:'diamond', pict:'cow', openDist:1000,
+    label:'Animales en la vía', hud:'ANIMALES 40',
+    rule:'Slow to 40 km/h or less.',
+    tip:'Baja a 40: los animales se mueven de forma impredecible.', ok:under(40) },
 
-  { id:'bump', limit:35, cat:'warn', kind:'sign', face:'triangle', pict:'bump',
-    label:'Speed bump', hud:'BUMP 35',
-    rule:'Slow to 35 km/h or less before the bump.', ok:g => g.player.speed <= 35 },
+  { id:'bump', limit:35, cat:'warn', kind:'sign', face:'diamond', pict:'bump', openDist:1050,
+    label:'Túmulo', hud:'TÚMULO 35',
+    rule:'Slow to 35 km/h or less before the bump.',
+    tip:'Baja a 35 o menos antes del túmulo.', ok:under(35) },
 
   /* ---- zones: a marked BAND of road, limit held from end to end ----- */
-  { id:'pedX', cat:'zone', kind:'zone', face:'triangle', pict:'person',
+  { id:'pedX', cat:'zone', kind:'zone', face:'diamond', pict:'person', openDist:1080,
     zone:{ len:360, limit:30, style:'crossing' },
-    label:'Pedestrian crossing', hud:'CROSSING 30',
+    label:'Paso de peatones', hud:'PEATONES 30',
     rule:'Hold 30 km/h or less right across the crossing.',
-    ok:g => g.player.speed <= 30 },
+    tip:'Mantén 30 o menos en todo el paso de peatones.', ok:under(30) },
 
-  { id:'school', cat:'zone', kind:'zone', face:'triangle', pict:'children',
+  { id:'school', cat:'zone', kind:'zone', face:'diamond', pict:'children', openDist:1080,
     zone:{ len:740, limit:30, style:'school' },
-    label:'School zone', hud:'SCHOOL 30',
+    label:'Zona escolar', hud:'ESCUELA 30',
     rule:'Hold 30 km/h or less for the whole zone.',
-    ok:g => g.player.speed <= 30 },
+    tip:'Zona escolar: velocidad mínima y atención total.', ok:under(30) },
 
-  { id:'works', cat:'zone', kind:'zone', face:'triangle', pict:'worker',
+  { id:'works', cat:'zone', kind:'zone', face:'orange', pict:'worker', openDist:1000,
     zone:{ len:630, limit:40, style:'works' },
-    label:'Roadworks', hud:'ROADWORKS 40',
+    label:'Trabajos en la vía', hud:'OBRAS 40',
     rule:'Hold 40 km/h or less through the works.',
-    ok:g => g.player.speed <= 40 },
+    tip:'Mantén 40 o menos hasta que terminen los trabajos.', ok:under(40) },
 
-  { id:'slippery', cat:'zone', kind:'zone', face:'triangle', pict:'skid',
+  { id:'slippery', cat:'zone', kind:'zone', face:'diamond', pict:'skid', openDist:950,
     zone:{ len:530, limit:45, style:'slippery' },
-    label:'Slippery road', hud:'SLIPPERY 45',
+    label:'Superficie resbalosa', hud:'RESBALOSO 45',
     rule:'Hold 45 km/h or less until the surface improves.',
-    ok:g => g.player.speed <= 45 },
+    tip:'Mantén 45 o menos y no frenes de golpe.', ok:under(45) },
 
   // Rain is a stretch of weather you drive through, not a single sign. Wipers on
   // AND a wet-road speed, held from one end to the other.
-  { id:'rain', cat:'zone', kind:'zone', face:'blue', pict:'rain', act:'wipers',
-    zone:{ len:1050, limit:60, style:'rain', extra:'WIPERS ON' },
-    label:'Rain', hud:'RAIN 60 + WIPERS',
+  { id:'rain', cat:'zone', kind:'zone', face:'blue', pict:'rain', act:'wipers', openDist:800,
+    zone:{ len:1050, limit:60, style:'rain', extra:'LIMPIAPARABRISAS' },
+    label:'Lluvia', hud:'LLUVIA 60',
     rule:'Wipers ON and 60 km/h or less for the whole wet stretch.',
+    tip:'Con lluvia: limpiaparabrisas encendidos y 60 o menos.',
     ok:g => g.controls.wipers && g.player.speed <= 60 },
 
-  // The bend itself starts at the sign. bend: -1 left, 1 right. Sign face: WP3.
-  { id:'curveL', cat:'zone', kind:'zone', face:'triangle', pict:'curveL', openDist:900, bend:-1,
+  // The bend itself starts at the sign. bend: -1 left, 1 right.
+  { id:'curveL', cat:'zone', kind:'zone', face:'diamond', pict:'curveL', openDist:900, bend:-1,
     zone:{ len:0, limit:50, style:'curve' },
-    label:'Left bend', hud:'BEND 50',
+    label:'Curva a la izquierda', hud:'CURVA 50',
     rule:'Slow to 50 km/h or less before the bend and hold it to the end.',
-    ok:g => g.player.speed <= 50 },
+    tip:'Antes de la curva, baja a 50 y mantenla hasta salir.', ok:under(50) },
 
-  { id:'curveR', cat:'zone', kind:'zone', face:'triangle', pict:'curveR', openDist:900, bend:1,
+  { id:'curveR', cat:'zone', kind:'zone', face:'diamond', pict:'curveR', openDist:900, bend:1,
     zone:{ len:0, limit:50, style:'curve' },
-    label:'Right bend', hud:'BEND 50',
+    label:'Curva a la derecha', hud:'CURVA 50',
     rule:'Slow to 50 km/h or less before the bend and hold it to the end.',
-    ok:g => g.player.speed <= 50 },
+    tip:'Antes de la curva, baja a 50 y mantenla hasta salir.', ok:under(50) },
 
-  /* ---- hazards ----------------------------------------------------- */
-  { id:'pothole', cat:'hazard', kind:'hazard', pict:'pothole', crash:false,
-    label:'Pothole', hud:'POTHOLE',
-    rule:'Steer around it.',
-    ok:g => g.player.slot !== g.cue.slot },
+  /* ---- hazards that block your lane --------------------------------- */
+  // Judged at the hole: go round it, or roll over it gently.
+  { id:'pothole', cat:'hazard', kind:'hazard', pict:'pothole', openDist:1080, blocks:true,
+    label:'Bache', hud:'BACHE — RODÉALO O BAJA A 30',
+    rule:'Go round it through the centre lane, or roll over it at 30 km/h or less.',
+    tip:'Baja a 30 antes del bache, o pon la direccional y rodéalo.',
+    ok:g => inCentre(g) || (g.player.slot === 0 && g.player.speed <= 30) },
 
-  { id:'cones', cat:'hazard', kind:'hazard', pict:'cones', crash:false,
-    label:'Cones', hud:'CONES — LANE CLOSED',
-    rule:'The lane is closed. Move out of it.',
-    ok:g => g.player.slot !== g.cue.slot },
+  // The lane is closed for `len` px. Judged at the first cone; touching a later one
+  // takes the point back.
+  { id:'cones', cat:'hazard', kind:'hazard', pict:'cones', openDist:900, blocks:true, len:300,
+    label:'Carril cerrado', hud:'CONOS — CARRIL CERRADO',
+    rule:'The lane is closed. Signal and go round through the centre lane.',
+    tip:'Pon la direccional, mira atrás y rodéalo por el carril central.', ok:inCentre },
 
   // Fatal at speed, survivable if you were creeping — you'd have stopped behind
-  // it in real life, and a driver boxed in with nowhere to go shouldn't be killed
-  // for slowing down correctly.
-  { id:'stopped', cat:'hazard', kind:'hazard', pict:'stoppedcar', crash:true,
-    crashUnless:g => g.player.speed <= 15,
-    label:'Broken-down vehicle', hud:'STOPPED VEHICLE',
-    rule:'Change lane to pass, or slow right down. Hitting it at speed ends the lesson.',
-    ok:g => g.player.slot !== g.cue.slot },
+  // it in real life.
+  { id:'stopped', cat:'hazard', kind:'hazard', pict:'parked', openDist:900, blocks:true,
+    crash:'Hit a stopped vehicle', crashUnless:under(15),
+    label:'Carro estacionado', hud:'CARRO ESTACIONADO',
+    rule:'Signal and go round through the centre lane.',
+    tip:'Pon la direccional, mira atrás y rodéalo por el carril central.', ok:inCentre },
 
-  { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'personroad', crash:true,
-    crashUnless:g => g.player.speed <= 30, slow:30,
-    label:'Person in the road', hud:'PERSON AHEAD — BRAKE TO 30',
-    rule:'Slow to 30 km/h or less and go round them. Hitting them above 30 ends the lesson.',
-    ok:g => g.player.speed <= 30 },
+  /* ---- hazards that move -------------------------------------------- */
+  { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'person', openDist:1080, slow:30, from:500,
+    crash:'Hit a pedestrian', crashUnless:under(30),
+    label:'Persona cruzando', hud:'PERSONA — BAJA A 30',
+    rule:'Slow to 30 km/h or less and let them finish crossing.',
+    tip:'Baja a 30 y deja que termine de cruzar.', ok:under(30) },
 
-  /* openDist 1080, not the default 720. The target is 30 km/h (raised from 20 on
-     2026-08-20): braking 80 -> 30 takes 1.56s and covers 533px. At 80km/h the
-     world moves 496px/s, so the default 720 would leave (720-533)/496 = 0.38s of
-     reaction. 1080 leaves 1.10s — enough for a human, still short enough that you
-     have to be reading the road rather than reacting to it. */
-  { id:'child', cat:'hazard', kind:'hazard', pict:'child', crash:true, running:true,
-    openDist:1080,
-    crashUnless:g => g.player.speed <= 30, slow:30,
-    label:'Child runs into the road', hud:'CHILD — BRAKE TO 30',
-    rule:'No warning sign. Brake to 30 km/h or less the moment you see them.',
-    ok:g => g.player.speed <= 30 },
+  { id:'child', cat:'hazard', kind:'hazard', pict:'child', openDist:1080, slow:30, from:480,
+    crash:'Hit a child in the road', crashUnless:under(30),
+    label:'Niño corriendo', hud:'NIÑO — BAJA A 30',
+    rule:'Brake to 30 km/h or less the moment you see them.',
+    tip:'Frena a 30 apenas veas a un niño cerca de la calle.', ok:under(30) },
 
-  /* ---- vehicle controls -------------------------------------------- */
-  { id:'tunnel', cat:'action', kind:'sign', face:'blue', pict:'tunnel', act:'lights',
-    label:'Tunnel ahead', hud:'TUNNEL',
-    rule:'Switch the headlights ON.',
-    ok:g => pressedIn(g,'lights') && g.controls.lights },
+  { id:'dog', cat:'hazard', kind:'hazard', pict:'dog', openDist:1080, slow:30, from:500,
+    crash:'Hit a dog', crashUnless:under(30),
+    label:'Perro en la calle', hud:'PERRO — BAJA A 30',
+    rule:'Brake with control to 30 km/h or less. Never swerve for an animal.',
+    tip:'Frena con control. No hagas maniobras bruscas por un animal.', ok:under(30) },
 
+  { id:'chickens', cat:'hazard', kind:'hazard', pict:'hen', openDist:1100, slow:25, from:700,
+    label:'Gallinas cruzando', hud:'GALLINAS — BAJA A 25',
+    rule:'Brake with control to 25 km/h or less and let them cross.',
+    tip:'Frena con control. No hagas maniobras bruscas por un animal.', ok:under(25) },
+
+  { id:'pedLaneStep', cat:'hazard', kind:'hazard', pict:'stepout', openDist:1080, slow:30, from:620,
+    crash:'Hit a pedestrian', crashUnless:under(30),
+    label:'Peatón sale al carril', hud:'PEATÓN — BAJA A 30',
+    rule:'People can step out without warning. Slow to 30 km/h or less.',
+    tip:'Los peatones pueden salir sin avisar. Baja la velocidad cerca de ellos.', ok:under(30) },
+
+  { id:'centreTurner', cat:'hazard', kind:'hazard', pict:'turner', openDist:1050, slow:35, from:700, road:true,
+    crash:'Hit a car turning across the road',
+    label:'Carro girando', hud:'CARRO GIRANDO — BAJA A 35',
+    rule:'A car waiting in the centre lane can turn across you. Slow to 35 km/h or less.',
+    tip:'Un carro en el carril central puede cruzar frente a ti. Prepárate para frenar.', ok:under(35) },
+
+  { id:'sideRoad', cat:'hazard', kind:'hazard', pict:'nosing', openDist:1050, slow:35, from:900, road:true,
+    crash:'Hit a car coming out of a side road',
+    label:'Carro en salida lateral', hud:'SALIDA LATERAL — BAJA A 35',
+    rule:'Watch the side roads. Never assume they have seen you. Slow to 35 km/h or less.',
+    tip:'Mira las salidas laterales. No asumas que te vieron.', ok:under(35) },
+
+  /* ---- one reckless driver per run; never drawn from the bag --------- */
+  { id:'reckless', cat:'hazard', kind:'reckless', pict:'reckless', openDist:900, slow:50, len:1300, once:true,
+    label:'Conductor imprudente', hud:'',
+    rule:'Keep your lane and slow to 50 km/h or less. Do not compete.',
+    tip:'Ante un conductor imprudente, cede espacio y baja a 50. No compitas.',
+    ok:g => g.player.slot === 0 && g.player.speed <= 50 }
 ];
-const CAT_LABEL = { sign:'Signs', warn:'Warnings', zone:'Zones', hazard:'Hazards',
-                    action:'Vehicle control' };
-
-function pressedIn(g, act){ return g.cue.firstAct === act; }
+const BAG_CUES = CUE_LIBRARY.filter(d => !d.once);
+const RECKLESS = CUE_LIBRARY.find(d => d.once);
+const CAT_LABEL = { sign:'Signs', warn:'Warnings', zone:'Zones', hazard:'Hazards' };
+const LESSONS = [                            // after cues 10, 20, 30 and 40
+  'El carril central es para girar o rodear un obstáculo, no para viajar.',
+  'El carril peatonal es solo para peatones.',
+  'Mira lejos: anticipa salidas, animales y peatones.',
+  'Si alguien quiere rebasarte, déjalo pasar.'
+];
 
 /* --- 3. ROAD MODEL ---------------------------------------------------
  * One fixed cross-section, counted in slots from the right, like Roatán's road:
@@ -518,10 +556,9 @@ function screenY(worldY){ return PLAYER_SCREEN_Y - (worldY - G.player.worldY); }
 function slotCenterX(slot, worldY){ return roadX(laneX(slot), worldY); }
 
 /* The centre lane is for getting round something, not for travelling. */
-const LANE_BLOCKERS = new Set(['pothole', 'cones', 'stopped']);
 function centreReason(){
-  return G.cues.some(c => LANE_BLOCKERS.has(c.def.id)
-    && c.worldY - G.player.worldY >= -150 && c.worldY - G.player.worldY <= 600);
+  const y = G.player.worldY;
+  return G.cues.some(c => c.def.blocks && c.endY - y >= -150 && c.worldY - y <= 600);
 }
 function lerp(a,b,t){ return a + (b - a) * t; }
 function ease(t){ return t * t * (3 - 2 * t); }
@@ -548,15 +585,17 @@ function newState(){
     sideRoads: [], nextSide: { R: rand([900, 2200]), L: rand([900, 2200]) },
     cues: [], traffic: [], effects: [],
     cueIndex: 0, completed: 0, points: 0,
-    byCat: { sign:{p:0,n:0}, warn:{p:0,n:0}, zone:{p:0,n:0}, hazard:{p:0,n:0}, action:{p:0,n:0} },
+    byCat: { sign:{p:0,n:0}, warn:{p:0,n:0}, zone:{p:0,n:0}, hazard:{p:0,n:0} },
     lastCueId: null, bag: [],
     nextCueY: 1500, nextTrafficY: 1400, nextOncomingY: 2000,
     walkers: [], nextWalkerY: rand([700, 1300]),
-    overtake: { state: 'idle', rollAt: rand([8, 18]), y0: 0, warnUntil: 0, cruise: 0, count: 0 },
+    overtake: { state: 'idle', rollAt: rand([1, 4]), y0: 0, warnUntil: 0, cruise: 0, count: 0 },
+    recklessAt: pick([12,13,14,15,16,17,18,19,21,22,23,24,25,26,27,28,29,31,32,33,34,35,36,37,38,39]),
+    lessons: [], ghost: null,
     scoredFaults: [], lastFault: {},
     flash: null, float: [], crashed: null, faults: 0, lost: [],
     sid: newSessionId(),
-    env: { rain:0, tunnel:0 }
+    env: { rain:0 }
   };
 }
 
@@ -647,19 +686,6 @@ function press(act){
   if (G.phase !== 'running') return;
   const c = G.controls;
   c.lastPress[act] = G.t;
-  // Bind the press only to an open cue that actually *asks* for a control, and
-  // never to a zone. Otherwise switching the wipers on for a rain section would
-  // be swallowed as the answer to a tunnel sign that happened to be open too.
-  // If an active zone is asking for exactly this control — wipers while it's
-  // raining — the press belongs to the zone and must not be consumed as the
-  // answer to a sign that happens to be open at the same time.
-  const zoneWants = G.cues.some(c => (c.state === 'open' || c.state === 'inzone')
-                                     && c.def.zone && c.def.act === act);
-  if (!zoneWants) {
-    const target = G.cues.find(c => c.state === 'open' && c.def.act && !c.def.zone
-                                    && c.firstAct === undefined);
-    if (target) target.firstAct = act;
-  }
   if (act === 'indL')   { c.indL = !c.indL; if (c.indL) c.indR = false; }
   if (act === 'indR')   { c.indR = !c.indR; if (c.indR) c.indL = false; }
   if (act === 'lights') c.lights = !c.lights;
@@ -728,8 +754,9 @@ function extendRoad(){
   for (const side of ['R', 'L']) {
     while (G.nextSide[side] < p.worldY + 2400) {
       let y = Math.max(G.nextSide[side], p.worldY + 800);
-      while (y + 200 <= G.nextCueY && nearCue(y, 200)) y += 40;
-      if (!roadFree(y, 200)) break;                  // wait until the next cue is placed
+      const busy = y => nearCue(y, 200) || G.sideRoads.some(s => s.side === side && Math.abs(s.y - y) < 500);
+      while (y + 200 <= G.nextCueY && busy(y)) y += 40;
+      if (y + 200 > G.nextCueY) break;               // wait until the next cue is placed
       G.sideRoads.push({ y, side });
       G.nextSide[side] = y + rand([1800, 3200]);     // [DEFAULT]
     }
@@ -737,8 +764,9 @@ function extendRoad(){
   G.sideRoads = G.sideRoads.filter(s => s.y > p.worldY - 800);
 }
 
+/* A bag holds every cue twice, the speed limits once. */
 function freshBag(){
-  const bag = CUE_LIBRARY.slice();
+  const bag = BAG_CUES.flatMap(d => d.half ? [d] : [d, d]);
   for (let i = bag.length - 1; i > 0; i--) {
     const j = (Math.random() * (i + 1)) | 0;
     [bag[i], bag[j]] = [bag[j], bag[i]];
@@ -748,58 +776,107 @@ function freshBag(){
 /* Cues someone can safely overtake you beside: nothing in the lane, nobody on
    foot, no stop line, no bend. While an overtake is on its way only these are
    drawn, so you never need the centre lane at the same moment as the other car. */
-const CALM = new Set(['lim80', 'lim60', 'lim40', 'signals', 'cyclists', 'animals',
+const CALM = new Set(['lim80', 'lim60', 'lim40', 'cyclists', 'animals',
                       'bump', 'works', 'slippery', 'rain']);
+/* The next cue from the bag, never the same one twice running. A cue passed over
+   stays in the bag, so how often each comes up does not change. */
 function drawFromBag(){
   const calm = G.overtake.state !== 'idle';
-  if (calm) {
-    const fits = d => CALM.has(d.id) && d.id !== G.lastCueId;
-    if (!G.bag.some(fits)) G.bag.unshift(...freshBag());
-    let i = G.bag.length - 1;
-    while (!fits(G.bag[i])) i--;
-    return G.bag.splice(i, 1)[0];
+  const fits = d => d.id !== G.lastCueId && (!calm || CALM.has(d.id));
+  if (!G.bag.some(fits)) G.bag.unshift(...freshBag());
+  let i = G.bag.length - 1;
+  while (!fits(G.bag[i])) i--;
+  return G.bag.splice(i, 1)[0];
+}
+
+function newCue(def, n, y){
+  let len = def.zone ? def.zone.len : def.len || 0;
+  if (def.bend) {                          // the road itself bends at a curve cue
+    len = rand(CONFIG.curve.bend);
+    G.bends.push({ y0: y, len, amp: def.bend * rand(CONFIG.curve.amp) });
   }
-  if (!G.bag.length) {
-    G.bag = freshBag();
-    if (G.bag[0].id === G.lastCueId && G.bag.length > 1) [G.bag[0], G.bag[1]] = [G.bag[1], G.bag[0]];
+  if (def.road) G.sideRoads.push({ y, side: 'R', cue: true });      // the side road this car uses
+  const cue = {
+    def, n, worldY: y, endY: y + len,
+    zoneEnd: def.zone ? y + len : null,
+    // a stop line has a marked box you must be stationary inside
+    boxStart: def.kind === 'stop' ? y - CONFIG.stopBoxLen : null,
+    boxEnd: def.kind === 'stop' ? y : null,
+    slot: def.kind === 'hazard' ? 0 : null,          // always your lane; the way round is slot 1
+    state: 'pending', tOpen: 0, scored: false, won: false, hit: false,
+    entered: false, violated: false, stoppedInBox: false,
+    clock: null                                      // seconds since a moving hazard set off
+  };
+  if (def.pict === 'hen')                            // a loose bunch of 3 to 5
+    cue.flock = Array.from({ length: 3 + (Math.random() * 3 | 0) }, (_, i, k = i % 3) =>
+      ({ x: k * 20, d: (i % 2 ? 1 : -1) * rand([4, 20]), step: Math.random() * 7 }));
+  if (def.id === 'centreTurner' || def.id === 'sideRoad') {
+    cue.hue = pick(['#4f8f6a', '#5b6bb5', '#b55b7a', '#8a7a4f']);
+    cue.tuk = def.id === 'sideRoad' && Math.random() < 0.5;
   }
-  return G.bag.pop();
+  if (def.kind === 'reckless') cue.cut = Math.random() < 0.5;      // cuts in, or comes at you
+  return cue;
 }
 
 function spawnCue(){
   if (G.cueIndex >= CONFIG.totalCues) return;
-  let y = G.nextCueY;
-  const def = drawFromBag();
+  const n = G.cueIndex + 1;
+  let def = null;
+  if (n === G.recklessAt) {                  // the one reckless driver takes a cue's place
+    if (G.overtake.state === 'idle') def = RECKLESS;
+    else do G.recklessAt++; while (G.recklessAt % 10 === 0);       // someone is overtaking: a little later
+  }
+  def = def || drawFromBag();
   G.lastCueId = def.id;
 
   // A cue with a longer-than-normal window needs more road in front of it, or
   // its window would open on top of the previous cue's.
-  const od = def.openDist || CONFIG.cueOpenDist;
-  if (od > CONFIG.cueGap) y += od - CONFIG.cueGap;
+  const od = def.openDist;
+  let y = G.nextCueY + Math.max(0, od - CONFIG.cueGap);
+  const lesson = G.lessons[G.lessons.length - 1];
+  if (lesson && lesson.n === n - 1) y = Math.max(y, lesson.end + od);      // clear road for the card
 
-  let zoneLen = def.zone ? def.zone.len : 0;
-  if (def.bend) {                          // the road itself bends at a curve cue
-    const c = CONFIG.curve;
-    zoneLen = rand(c.bend);
-    G.bends.push({ y0: y, len: zoneLen, amp: def.bend * rand(c.amp) });
-  }
-  const cue = {
-    def, n: ++G.cueIndex, worldY: y,
-    zoneEnd: def.zone ? y + zoneLen : null,
-    boxStart: null, boxEnd: null,
-    slot: def.kind === 'hazard' ? 0 : null,          // always your lane; the way round is slot 1
-    state: 'pending', tOpen: 0, tSatisfied: -1, scored: false,
-    entered: false, violated: false, stoppedInBox: false,
-    runT: 0, runX: 0
-  };
-
-  // a stop line has a marked box you must be stationary inside
-  if (def.kind === 'stop') { cue.boxEnd = y; cue.boxStart = y - CONFIG.stopBoxLen; }
-  // a child runs out with no warning — it starts at the kerb
-  if (def.running) cue.runX = 1;
-
+  const cue = newCue(def, n, y);
+  G.cueIndex = n;
   G.cues.push(cue);
-  G.nextCueY = y + zoneLen + CONFIG.cueGap + Math.random() * CONFIG.cueGapJitter;
+  G.nextCueY = cue.endY + CONFIG.cueGap + Math.random() * CONFIG.cueGapJitter;
+  if (n % 10 === 0 && n / 10 <= LESSONS.length)
+    G.lessons.push({ n, text: LESSONS[n / 10 - 1], start: cue.endY, end: cue.endY + CONFIG.lessonGap, shownAt: null, over: false });
+}
+
+/* --- lesson cards: after cues 10, 20, 30 and 40, on clear road ---------- */
+function lessonShowing(){ return G.lessons.find(l => l.shownAt !== null && !l.over) || null; }
+function updateLessons(){
+  const p = G.player;
+  for (const l of G.lessons) {
+    if (l.over || p.worldY < l.start) continue;
+    const untilNext = (l.end - p.worldY) / Math.max(1, p.speed * CONFIG.pxPerKmh);
+    if (l.shownAt === null && !G.traffic.length && untilNext > 1) l.shownAt = G.t;
+    if (untilNext <= 0.3 || (l.shownAt !== null && G.t - l.shownAt >= 3.5)) l.over = true;
+  }
+}
+
+/* Where the overtake on its way can begin: not so close before a lesson card that it
+   would still be going on, and not during one. Its warning may use the end of the gap,
+   so the car itself appears just after it. */
+function overtakeFrom(){
+  const p = G.player, warned = CONFIG.overtake.warn * p.speed * CONFIG.pxPerKmh;
+  let y = Math.max(G.overtake.y0, p.worldY);
+  for (const l of G.lessons)
+    if (y < l.end - (l.over ? warned : 0) && l.start - y < 1500) y = l.end - (l.over ? warned : 0);
+  return y;
+}
+/* How much road is left before it has to be empty of traffic; 0 means now. Someone
+   crossing, a lesson card, the reckless driver and an overtake each need that. */
+function roadToQuiet(){
+  const p = G.player, ov = G.overtake;
+  let left = ov.state === 'warn' ? 0 : ov.state === 'clearing' ? Math.max(0, overtakeFrom() - p.worldY) + 400 : Infinity;
+  for (const c of G.cues) {
+    if (c.def.from && c.def.pict !== 'stepout' && c.state === 'open') left = 0;     // that one stays on your side
+    if (c.def.kind === 'reckless' && !c.scored) left = Math.min(left, Math.max(0, c.worldY - c.def.openDist - p.worldY));
+  }
+  for (const l of G.lessons) if (p.worldY < l.end) left = Math.min(left, Math.max(0, l.start - p.worldY));
+  return left;
 }
 
 /* People walking on the pedestrian lane, where they belong. They never leave it, so
@@ -827,14 +904,14 @@ function spawnTraffic(dt){
   const p = G.player, ov = G.overtake;
   const ramping = CONFIG.ramp.enabled && G.completed < CONFIG.ramp.cues;
   planOvertake();
-  if (G.traffic.length || ov.state === 'warn') return;
+  if (G.traffic.length) return;
   // gaps are in px of road; below 60 km/h they run down as if you were doing 60, or a
   // slow zone would empty the road
   const creep = Math.max(0, 60 - p.speed) * CONFIG.pxPerKmh * dt;
   G.nextTrafficY -= creep; G.nextOncomingY -= creep;
-  const toOvertake = ov.state === 'clearing' ? ov.y0 - p.worldY : Infinity;   // keep the road free for it
-  if (toOvertake < 400) return;
-  if (toOvertake > 1500 && p.worldY + AHEAD_AT >= G.nextTrafficY && spawnAhead()) {
+  const quiet = roadToQuiet();                       // each kind needs time to be gone again
+  if (quiet < 800) return;
+  if (quiet > 1900 && p.worldY + AHEAD_AT >= G.nextTrafficY && spawnAhead()) {
     G.nextTrafficY = p.worldY + AHEAD_AT + rand(CONFIG.trafficGap);
   } else if (!ramping && p.worldY + ONCOMING_AT >= G.nextOncomingY) {
     const bike = Math.random() < CONFIG.bikeChance * 0.6;
@@ -852,7 +929,7 @@ function spawnAhead(){
   const road = turnOff(y + 750, y + 1200);
   if (!road) return false;
   if (G.cues.some(c => (c.def.kind === 'hazard' || c.def.kind === 'stop')
-                       && c.worldY > y - 60 && c.worldY < road.y + 60)) return false;
+                       && c.endY > y - 60 && c.worldY < road.y + 60)) return false;
   const bike = Math.random() < CONFIG.bikeChance;
   G.traffic.push({ kind: 'ahead', slot: 0, dir: 1, worldY: y, bike,
     base: rand(CONFIG.trafficSpeed), speed: 0, off: 0, yaw: 0, ind: null,
@@ -874,16 +951,20 @@ function turnOff(y0, y1){
   return null;
 }
 
-/* One possible overtake per 45 s. Once decided, only calm cues are placed until
-   it is over ('clearing'); then the rear-view arrow shows ('warn'); then it passes. */
+/* One possible overtake per 45 s, the first one early in the run. Once decided, only
+   calm cues are placed until it is over ('clearing'); then the rear-view arrow shows
+   ('warn'); then it passes. It never starts when a lesson card or the reckless driver
+   would fall in the middle of it. */
 function planOvertake(){
   const p = G.player, ov = G.overtake, o = CONFIG.overtake;
   if (ov.state === 'idle' && G.t >= ov.rollAt) {
+    const c = G.cueIndex, recklessDue = c < G.recklessAt && c >= 28;
+    if (c % 10 > 5 || recklessDue || G.cues.some(q => q.def.kind === 'reckless')) { ov.rollAt = G.t + 1; return; }
     ov.rollAt = G.t + o.every;
-    if ((!ov.count || Math.random() < o.chance) && G.cueIndex < CONFIG.totalCues - 8) {
+    if ((!ov.count || Math.random() < o.chance) && c < CONFIG.totalCues - 8) {
       ov.state = 'clearing'; ov.y0 = G.nextCueY - 350;
     }
-  } else if (ov.state === 'clearing' && p.worldY >= ov.y0 && !G.traffic.length) {
+  } else if (ov.state === 'clearing' && p.worldY >= overtakeFrom() && !G.traffic.length) {
     startOvertake();
   } else if (ov.state === 'warn' && G.t >= ov.warnUntil) {
     ov.state = 'pass';
@@ -906,13 +987,14 @@ function moveTraffic(dt){
   for (const v of G.traffic) {
     if (v.kind === 'ahead') moveAhead(v, dt);
     else if (v.kind === 'overtaker') moveOvertaker(v, dt);
+    else if (v.kind === 'reckless') moveReckless(v, dt);
     v.worldY += v.dir * v.speed * K * Math.cos(v.yaw) * dt;
     v.off += v.speed * K * Math.sin(v.yaw) * dt;
   }
-  const far = { ahead: 1400, oncoming: 1400, overtaker: 900 };
+  const passing = v => v.kind === 'overtaker' || v.cut;        // these come from behind
   G.traffic = G.traffic.filter(v => v.off < 330
-    && (v.worldY > p.worldY - (v.kind === 'overtaker' ? 600 : 400))
-    && v.worldY < p.worldY + far[v.kind]);
+    && v.worldY > p.worldY - (passing(v) ? 600 : 400)
+    && v.worldY < p.worldY + (passing(v) ? 900 : 1000));
 }
 function moveAhead(v, dt){
   const K = CONFIG.pxPerKmh, slow = 30;               // km/h lost per second
@@ -932,8 +1014,7 @@ function moveOvertaker(v, dt){
   const p = G.player, o = CONFIG.overtake;
   const gap = v.worldY - p.worldY;
   const inCentre = p.slot === 1 || (p.slotT < 1 && p.slotFrom === 1);
-  const blocked = G.cues.some(c => LANE_BLOCKERS.has(c.def.id)
-    && c.worldY > p.worldY - 150 && c.worldY < p.worldY + 900);
+  const blocked = G.cues.some(c => c.def.blocks && c.endY > p.worldY - 150 && c.worldY < p.worldY + 900);
   let lane = v.slot > 0.5 ? 1 : 0;
   v.speed = p.speed + o.faster;
   if (gap >= o.backAt) v.back = true;
@@ -954,8 +1035,42 @@ function moveOvertaker(v, dt){
   if (p.speed > Math.max(v.limit, normal)) scoredFault('F4');
 }
 
+/* --- the reckless driver: exactly one per run --------------------------
+ * 2.5 s of warning, then either a car comes the other way at 95 and drifts half into
+ * the centre lane, or one overtakes you at +45 and cuts back in 150 px ahead. Neither
+ * ever enters your lane within reach, so holding it at 50 or less is always safe. */
+const RECKLESS_WARN = 2.5;
+function updateReckless(cue, dt){
+  const p = G.player;
+  if (cue.state !== 'open' || cue.scored) return;
+  cue.clock = (cue.clock === null ? 0 : cue.clock) + dt;
+  if (!cue.car) {
+    if (cue.clock < RECKLESS_WARN || G.traffic.length) return;
+    cue.car = { kind: 'reckless', cut: cue.cut, slot: cue.cut ? 0 : 2, dir: cue.cut ? 1 : -1,
+      worldY: p.worldY + (cue.cut ? -480 : ONCOMING_AT), bike: false,
+      speed: cue.cut ? p.speed + 45 : 95, off: 0, yaw: 0, ind: null, hue: '#d0342c' };
+    G.traffic.push(cue.car);
+  }
+  const passed = cue.cut ? cue.car.worldY >= p.worldY : cue.car.worldY <= p.worldY;
+  if (passed || cue.clock > 9) scoreCue(cue);        // it waits behind if you block it; that loses too
+}
+function moveReckless(v, dt){
+  const p = G.player, gap = v.worldY - p.worldY;
+  if (!v.cut) {                                      // its side ends up 50 px inside the centre lane
+    v.off = 84 * ease(clamp(1.35 - Math.abs(gap) / 400, 0, 1));
+    return;
+  }
+  const blocked = p.slot === 1 || (p.slotT < 1 && p.slotFrom === 1);
+  let lane = v.slot > 0.5 ? 1 : 0;
+  v.speed = p.speed + 45;
+  if (gap >= 150) lane = 0;
+  else if (gap < -90 && blocked) { if (gap < -150) lane = 0; v.speed = Math.max(0, p.speed - (gap > -260 ? 10 : 0)); }
+  else if (gap > -320) lane = 1;
+  v.slot = clamp(lane, v.slot - dt / 0.35, v.slot + dt / 0.35);
+}
+
 function nearCue(y, pad){
-  return G.cues.some(c => y > (c.boxStart || c.worldY) - pad && y < (c.zoneEnd || c.worldY) + pad);
+  return G.cues.some(c => y > (c.boxStart || c.worldY) - pad && y < c.endY + pad);
 }
 function rand(r){ return r[0] + Math.random() * (r[1] - r[0]); }
 function pick(a){ return a[(Math.random() * a.length) | 0]; }
@@ -1024,23 +1139,20 @@ function update(dt){
     const d = cue.def;
     const dist = cue.worldY - p.worldY;
 
-    if (cue.state === 'pending' && dist <= (d.openDist || CONFIG.cueOpenDist)) {
+    if (cue.state === 'pending' && dist <= d.openDist) {
       cue.state = 'open'; cue.tOpen = G.t; G.completed++;
     }
-    if (cue.state === 'open' && cue.tSatisfied < 0 && d.ok(ctxFor(cue))) cue.tSatisfied = G.t;
+    // a moving hazard sets off when the car's front is d.from away, and runs its script
+    if (cue.clock !== null && d.from) cue.clock += dt;
+    else if (d.from && cue.state !== 'pending' && dist - playerBox().h / 2 <= d.from) cue.clock = 0;
 
-    /* a child sprints across once you are close */
-    if (d.running && cue.state === 'open' && dist < 520) {
-      cue.runT = Math.min(1, cue.runT + dt * 0.75);
-      cue.runX = 1 - cue.runT * 1.6;
-    }
-
-    if (d.kind === 'stop') {
+    if (d.kind === 'reckless') updateReckless(cue, dt);
+    else if (d.kind === 'stop') {
       // must be stationary while inside the marked box
       if (p.worldY >= cue.boxStart && p.worldY <= cue.boxEnd &&
           p.speed <= CONFIG.stopSpeed && !cue.stoppedInBox) {
         cue.stoppedInBox = true;
-        flash('Good stop — now proceed when clear', '#43d17c');
+        flash('Buen alto. Sigue cuando esté libre.', '#43d17c');
       }
       if (p.worldY > cue.boxEnd && !cue.scored) scoreCue(cue);
     } else if (d.zone) {
@@ -1050,14 +1162,19 @@ function update(dt){
         // the first slice of the zone is a settling stretch and is not judged;
         // after that the limit must be held all the way to the exit
         const past = p.worldY - cue.worldY;
-        if (past > (cue.zoneEnd - cue.worldY) * CONFIG.zoneGrace && !d.ok(ctxFor(cue))) cue.violated = true;
+        if (past > (cue.zoneEnd - cue.worldY) * CONFIG.zoneGrace && !d.ok(ctxFor(cue))) {
+          cue.violated = true;
+          if (d.act && p.speed <= d.zone.limit) cue.offControl = true;      // slow enough, but the wipers were off
+        }
         if (p.worldY >= cue.zoneEnd && !cue.scored) scoreCue(cue);
       }
     } else {
       if (cue.state === 'open' && dist <= 0 && !cue.scored) scoreCue(cue);
     }
   }
-  G.cues = G.cues.filter(c => (c.zoneEnd || c.worldY) > p.worldY - 500);
+  G.cues = G.cues.filter(c => !c.scored || c.endY > p.worldY - 500);
+  updateLessons();
+  updateGhost(dt);
 
   /* Following distance — an educational warning, not a penalty. A learner has no
      mirrors and no engine note to judge closing speed by, so the game says it. */
@@ -1074,17 +1191,10 @@ function update(dt){
 
   checkCollisions();
 
-  /* Coming out of a tunnel or a wet stretch, the controls go back off — with a
-     prompt, because switching them off again is part of the habit being taught.
-     It also keeps the cue winnable: leaving the lights on from the last tunnel
-     would make the next one impossible, since the press would switch them off. */
-  const tunnelWas = G.env.tunnel, rainWas = G.env.rain;
-  G.env.rain   = Math.max(0, G.env.rain   - dt * 0.1);
-  G.env.tunnel = Math.max(0, G.env.tunnel - dt * 0.22);
-  if (tunnelWas > 0 && G.env.tunnel === 0 && G.controls.lights) {
-    G.controls.lights = false;
-    hint('Out of the tunnel — headlights off', '#7aa2f7');
-  }
+  /* Coming out of a wet stretch the wipers go back off, with a prompt, because
+     switching them off again is part of the habit being taught. */
+  const rainWas = G.env.rain;
+  G.env.rain = Math.max(0, G.env.rain - dt * 0.1);
   const inRain = G.cues.some(c => c.state === 'inzone' && c.def.zone.style === 'rain');
   if (!inRain && rainWas > 0 && G.env.rain === 0 && G.controls.wipers) {
     G.controls.wipers = false;
@@ -1102,7 +1212,6 @@ function update(dt){
     for (const k of ['indL','indR','lights','wipers']) {
       if (!c[k] || !c.onAt[k]) continue;
       if (G.t - c.onAt[k] < CONFIG.controlMaxOn) continue;
-      if (k === 'lights' && G.env.tunnel > 0) continue;     // still in the dark
       if (k === 'wipers' && inRain) continue;               // still raining
       c[k] = false; c.onAt[k] = 0;
       hint(LABEL[k] + ' off', '#7aa2f7');
@@ -1160,30 +1269,31 @@ function scoreCue(cue){
   else correct = !cue.hit && d.ok(ctxFor(cue));
 
   const pts = correct ? CONFIG.pointsPerCue : 0;
+  cue.won = correct;
   G.points += pts;
   const b = G.byCat[d.cat]; b.p += pts; b.n += CONFIG.pointsPerCue;
   G.float.push({ at: G.t, pts, y: PLAYER_SCREEN_Y - 90 });
-  if (!correct) {
-    G.faults++;
-    let why = 'no reaction before the sign';
-    if (d.zone && cue.entered) why = 'exceeded ' + d.zone.limit + ' km/h inside the zone';
-    if (d.kind === 'stop') why = 'did not come to a full stop inside the box';
-    else if (d.kind === 'hazard' && cue.hit) why = 'drove into it';
-    else if (d.kind === 'hazard' && d.slow) why = 'still above ' + d.slow + ' km/h when you reached them';
-    else if (d.kind === 'hazard') why = 'did not move out of the lane in time';
-    else if (d.cat === 'action') why = 'the right control was not used in time';
-    else if (d.limit) why = 'still above ' + d.limit + ' km/h at the sign';
-    G.lost.push({ n: cue.n, label: d.label, why });
-    flash(d.label + ' — ' + why, '#ff5f57');
-  }
-  if (d.id === 'rain')   G.env.rain = 1;
-  if (d.id === 'tunnel') G.env.tunnel = 1;
+  if (!correct) loseCue(cue);
+  if (d.id === 'pothole' && G.player.slot === 0 && G.player.speed > 30)
+    G.player.speed -= 18;                              // the jolt
+  if (d.id === 'rain') G.env.rain = 1;
+}
+function loseCue(cue){
+  const d = cue.def, p = G.player;
+  let why = 'still above ' + (d.limit || d.slow) + ' km/h at the sign';
+  if (d.kind === 'stop') why = 'did not come to a full stop inside the box';
+  else if (d.zone) why = cue.offControl ? 'the wipers were not on' : 'exceeded ' + d.zone.limit + ' km/h inside the zone';
+  else if (d.kind === 'reckless') why = p.slot !== 0 ? 'left your lane' : 'did not slow to ' + d.slow + ' km/h';
+  else if (cue.hit || d.id === 'pothole') why = 'drove into it';
+  else if (d.blocks) why = 'did not move out of the lane in time';
+  else if (d.kind === 'hazard') why = 'still above ' + d.slow + ' km/h when you reached them';
+  G.faults++;
+  G.lost.push({ n: cue.n, id: d.id, label: d.label, why });
+  flash(d.tip, '#ff5f57');
 }
 
 /* Contact is judged on what is drawn: boxes in canvas px, with 4 px of tolerance. */
 const CONTACT_SLACK = 4;
-const HAZARD_BOX = { pothole: [64, 38], cones: [60, 47], stoppedcar: [CONFIG.carW, CONFIG.carH],
-                     personroad: [21, 46], child: [15, 33] };
 function vehicleSize(bike){ return bike ? [24, 58] : [CONFIG.carW, CONFIG.carH]; }
 function playerBox(){
   const p = G.player, [w, h] = vehicleSize(VEHICLE === 'moto');
@@ -1193,37 +1303,80 @@ function vehicleBox(v){
   const [w, h] = vehicleSize(v.bike), c = Math.cos(v.yaw), s = Math.sin(v.yaw);
   return { x: laneX(v.slot) + v.off + curveX(v.worldY), y: v.worldY, w: w * c + h * s, h: h * c + w * s };
 }
-// a running child crosses from the right kerb; everything else stands in its slot
-function hazardX(cue){ return cue.def.running ? ROAD_W / 2 * (1 + cue.runX) : laneX(cue.slot); }
-function hazardBox(cue){
-  const [w, h] = HAZARD_BOX[cue.def.pict];
-  return { x: hazardX(cue) + curveX(cue.worldY), y: cue.worldY, w, h };
+/* The boxes a hazard can be touched on. A pothole has none: it is judged at the hole. */
+function hazardBoxes(cue){
+  const d = cue.def, at = (x, dy, w, h) => ({ x: x + curveX(cue.worldY + dy), y: cue.worldY + dy, w, h });
+  if (ACTORS[d.pict]) return actorParts(cue).map(q => {
+    const c = Math.abs(Math.cos(q.a || 0)), k = Math.abs(Math.sin(q.a || 0));
+    return at(q.x, q.d, q.w * c + q.h * k, q.h * c + q.w * k);
+  });
+  if (d.pict === 'cones') return Array.from({ length: d.len / 50 + 1 }, (_, i) => at(laneX(0), i * 50, 76, 19));
+  if (d.pict === 'parked') return [at(laneX(0), 0, CONFIG.carW, CONFIG.carH)];
+  return [];
 }
 function touching(a, b){
   return Math.abs(a.x - b.x) < (a.w + b.w) / 2 - CONTACT_SLACK
       && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - CONTACT_SLACK;
 }
 
+/* --- what each moving hazard does ------------------------------------
+ * parts(t, cue) says where its pieces are t seconds after it sets off; before that
+ * (t < 0) it waits at the roadside, in sight. Each piece is a box the car can touch:
+ *   x  px across the road    d  px along it from the cue
+ *   w, h  size as drawn nose-up    a  how far it is turned, 0 = facing up the road
+ * ------------------------------------------------------------------- */
+const LEFT_KERB = 9, TURNER_R = 60;
+const ACTORS = {
+  person: t => [{ x: Math.max(LEFT_KERB, 358 - 85 * Math.max(0, t)), d: 0, w: 21, h: 46 }],
+  child:  t => [{ x: Math.max(LEFT_KERB, ROAD_W - 262 * Math.max(0, t)), d: 0, w: 15, h: 33 }],
+  dog: t => {                                          // runs, hesitates in the lane, runs on
+    const mid = laneX(0), reach = (360 - mid) / 110, wait = 0.45;
+    const run = t <= 0 ? 0 : t < reach ? t : Math.max(reach, t - wait);
+    return [{ x: Math.max(LEFT_KERB, 360 - 110 * run), d: 0, w: 28, h: 20, still: t <= 0 || (t > reach && t < reach + wait) }];
+  },
+  hen: (t, cue) => cue.flock.map(f => ({ x: Math.max(LEFT_KERB, 356 + f.x - 75 * Math.max(0, t)), d: f.d, w: 16, h: 14, still: t <= 0 })),
+  stepout: t => {                                      // one step out, a pause, back again
+    const out = 54 / 130, stay = 0.95, u = Math.max(0, t);
+    const s = u < out ? u / out : u < out + stay ? 1 : Math.max(0, 1 - (u - out - stay) / out);
+    return [{ x: 368 - 54 * s, d: 0, w: 21, h: 46, still: s === 0 || s === 1 }];
+  },
+  nosing: t => {                                       // noses out of the side road, waits, backs away
+    const out = 52 / 140, stay = 1.3, u = Math.max(0, t);
+    const s = u < out ? u / out : u < out + stay ? 1 : Math.max(0, 1 - (u - out - stay) / out);
+    return [{ x: 356 + CONFIG.carH / 2 - 52 * s, d: 0, w: CONFIG.carW, h: CONFIG.carH, a: -Math.PI / 2 }];
+  },
+  turner: t => {                                       // waits in the centre lane, then turns left across you
+    const v = 30 * CONFIG.pxPerKmh, u = Math.max(0, t), arc = TURNER_R * Math.PI / 2;
+    const gone = u < 0.5 ? v * u * u : v * 0.25 + v * (u - 0.5);      // 0.5 s to pick up speed
+    const f = Math.min(1, gone / arc) * Math.PI / 2;
+    return [{ x: laneX(1) + TURNER_R * (1 - Math.cos(f)) + Math.max(0, gone - arc),
+              d: TURNER_R * (1 - Math.sin(f)), w: CONFIG.carW, h: CONFIG.carH, a: Math.PI - f }];
+  }
+};
+function actorParts(cue){ return ACTORS[cue.def.pict](cue.clock === null ? -1 : cue.clock, cue); }
+
 function checkCollisions(){
   const p = G.player, me = playerBox();
   for (const v of G.traffic) {
     if (touching(me, vehicleBox(v)))
       return crash(v.dir === -1 ? 'Head-on collision'
-                 : v.kind === 'overtaker' ? 'Hit the car that was passing you'
+                 : v.kind === 'overtaker' || v.kind === 'reckless' ? 'Hit the car that was passing you'
                  : v.bike ? 'Hit a motorcycle' : 'Rear-end collision');
   }
   if (G.walkers.some(w => touching(me, walkerBox(w))))
     return crash('Hit a person on the pedestrian lane');
   for (const cue of G.cues) {
     const d = cue.def;
-    if (d.kind !== 'hazard' || cue.hit || !touching(me, hazardBox(cue))) continue;
+    if (d.kind !== 'hazard' || cue.hit || !hazardBoxes(cue).some(b => touching(me, b))) continue;
     cue.hit = true;
-    const fatal = d.crash && (!d.crashUnless || !d.crashUnless(ctxFor(cue)));
-    if (fatal) return crash(d.id === 'child' ? 'Hit a child in the road'
-                          : d.id === 'pedestrian' ? 'Hit a pedestrian'
-                          : 'Hit a stopped vehicle');
-    fault('Hit the ' + d.label.toLowerCase());
+    if (d.crash && !(d.crashUnless && d.crashUnless(ctxFor(cue)))) return crash(d.crash);
+    flash(d.tip, '#ff5f57');
     p.speed = Math.max(0, p.speed - 18);
+    if (cue.won) {                                     // already passed, then touched: the point goes back
+      cue.won = false; G.points--; G.byCat[d.cat].p--;
+      G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
+      loseCue(cue);
+    }
   }
 }
 function currentSlotF(){
@@ -1427,7 +1580,7 @@ function render(){
     const y = screenY(cue.worldY);
     if (y < -220 || y > H + 220) continue;
     if (cue.def.kind === 'hazard') drawHazard(cue, y);
-    else drawRoadsideSign(cue, y);
+    else if (cue.def.face) drawRoadsideSign(cue, y);
   }
 
   // --- player ----------------------------------------------------------
@@ -1435,10 +1588,6 @@ function render(){
   drawVehicle(px, PLAYER_SCREEN_Y, '#e8eaf2', roadAngle(p.worldY), VEHICLE === 'moto',
               { isPlayer: true, ind: G.controls.indL ? 'L' : G.controls.indR ? 'R' : null });
 
-  if (G.env.tunnel > 0) {
-    ctx.fillStyle = `rgba(4,6,12,${0.6 * G.env.tunnel * (G.controls.lights ? 0.5 : 1)})`;
-    ctx.fillRect(0, 0, W, H);
-  }
   if (G.env.rain > 0) drawRain(G.env.rain * (G.controls.wipers ? 0.35 : 1));
 
   /* --- the lamps themselves, overhead so they sit above the traffic ---- */
@@ -1456,7 +1605,7 @@ function render(){
     ctx.globalAlpha = 1;
   });
 
-  if (G.overtake.state === 'warn') drawRearArrow(px);
+  if (G.overtake.state === 'warn' || G.cues.some(c => c.cut && !c.car && c.clock !== null)) drawRearArrow(px);
   drawHUDOverlays();
 }
 
@@ -1474,7 +1623,78 @@ function drawRearArrow(carX){
   ctx.restore();
 }
 
+/* --- the ghost: every cue's early warning, top left ---------------------
+ * From the moment a cue is announced until you reach it (or leave its zone) its sign
+ * or hazard shows here, growing from 48 to 120 px. Then it fades. Only one at a time:
+ * if the next cue is announced during a fade, the fade is cut short. */
+const GHOST_FADE = 0.6, GHOST_CUT = 0.15;
+function updateGhost(dt){
+  const next = G.cues.find(c => c.state === 'open' || c.state === 'inzone') || null;
+  let g = G.ghost;
+  if (g && g.fade === null && g.cue !== next) g.fade = GHOST_FADE;
+  if (g && g.fade !== null) {
+    if (next) g.fade = Math.min(g.fade, GHOST_CUT);
+    g.alpha = Math.min(g.alpha, g.fade / GHOST_FADE);
+    g.fade -= dt;
+    if (g.fade <= 0) g = G.ghost = null;
+  }
+  if (!g && next) G.ghost = { cue: next, t0: G.t, fade: null, alpha: 1, size: 48 };
+  if (G.ghost && G.ghost.fade === null) G.ghost.size = ghostSize(G.ghost.cue);
+}
+function ghostSize(cue){
+  const d = cue.def;
+  if (cue.state === 'inzone') return 120;
+  if (d.kind === 'reckless')                        // it has no fixed place: grow until it arrives
+    return 48 + 72 * clamp((cue.clock || 0) / (RECKLESS_WARN + 1.2), 0, 1);
+  return 48 + 72 * clamp(1 - (cue.worldY - G.player.worldY) / d.openDist, 0, 1);
+}
+function drawGhost(){
+  const g = G.ghost;
+  if (!g) return;
+  const d = g.cue.def, [x0, y0, x1, y1] = LAYOUT.ghost, s = g.size / 2;
+  ctx.save();
+  ctx.globalAlpha = g.alpha;
+  ctx.translate((x0 + x1) / 2, (y0 + y1) / 2);
+  if (d.face) {
+    // every face fills the same box, whatever its shape
+    drawSignFace(ctx, d, s / (d.face === 'diamond' || d.face === 'orange' ? 1.3 : d.face === 'speed' ? 1.25 : 1.08));
+  } else {
+    const flash = d.kind === 'reckless' && Math.floor(G.t * 5) % 2;
+    roundRectOn(ctx, -s + 2, -s + 2, g.size - 4, g.size - 4, s * 0.3);
+    ctx.fillStyle = flash ? SCENE.centre : '#24211D'; ctx.fill();
+    ctx.strokeStyle = SCENE.centre; ctx.lineWidth = 4; ctx.stroke();
+    drawHazardIcon(ctx, d.pict, s * 0.82, flash ? '#24211D' : SCENE.line, flash ? SCENE.centre : '#24211D');
+  }
+  ctx.restore();
+  if (G.t - g.t0 >= 1 || g.fade !== null) return;            // its name, for the first second
+  const [lx, ly, lx1, ly1] = LAYOUT.ghostLabel;
+  ctx.save();
+  ctx.font = font(800, 20); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const lines = wrapText(d.label, lx1 - lx - 16);
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 16, h = lines.length * 22;
+  ctx.fillStyle = 'rgba(36,33,29,.92)'; roundRectOn(ctx, lx, ly, w, Math.min(h, ly1 - ly), 6); ctx.fill();
+  ctx.fillStyle = SCENE.line;
+  lines.forEach((l, i) => ctx.fillText(l, lx + 8, ly + 11 + i * 22));
+  ctx.restore();
+}
+function drawLesson(){
+  const l = lessonShowing();
+  if (!l) return;
+  const [x0, y0, x1, y1] = LAYOUT.lesson, cx = (x0 + x1) / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(36,33,29,.95)'; roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 14); ctx.fill();
+  ctx.strokeStyle = SCENE.centre; ctx.lineWidth = 3; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = SCENE.centre; ctx.font = font(800, 20); ctx.fillText('LECCIÓN ' + l.n / 10, cx, y0 + 28);
+  ctx.fillStyle = SCENE.line; ctx.font = font(700, 25);
+  const lines = wrapText(l.text, x1 - x0 - 36);
+  lines.forEach((t, i) => ctx.fillText(t, cx, y0 + 94 + (i - (lines.length - 1) / 2) * 33));
+  ctx.restore();
+}
+
 function drawHUDOverlays(){
+  drawGhost();
+  drawLesson();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const zc = G.cues.find(c => c.state === 'inzone');
   if (zc) {
@@ -1483,7 +1703,7 @@ function drawHUDOverlays(){
     ctx.fillStyle = bad ? 'rgba(120,26,26,.94)' : 'rgba(20,32,52,.94)';
     roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 8); ctx.fill();
     ctx.fillStyle = bad ? '#ffd9d6' : '#e6ecfb';
-    fitText(G.player.speed > z.limit ? 'TOO FAST — MAX ' + z.limit
+    fitText(G.player.speed > z.limit ? 'MUY RÁPIDO — MÁX ' + z.limit
             : bad && z.extra ? z.extra : zc.def.hud, (x0 + x1) / 2, (y0 + y1) / 2 + 1, x1 - x0 - 16, 24);
   }
   for (const f of G.float) {
@@ -1618,7 +1838,7 @@ function drawStopBox(cue){
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  fitText(done ? 'STOPPED' : 'STOP', slotCenterX(0, (cue.boxStart + cue.boxEnd) / 2), (y0 + y1) / 2, x1 - x0 - 16, 20);
+  fitText(done ? 'BIEN' : 'ALTO', slotCenterX(0, (cue.boxStart + cue.boxEnd) / 2), (y0 + y1) / 2, x1 - x0 - 16, 20);
   ctx.restore();
 }
 
@@ -1672,7 +1892,6 @@ function drawZone(cue){
     ctx.font = font(900, 46);
     ctx.fillStyle = bad ? 'rgba(255,138,132,.7)' : 'rgba(255,255,255,.5)';
     ctx.fillText(String(z.limit), 0, 0);
-    if (z.extra) fitText(z.extra, 0, 36, CONFIG.laneW - 8, 20);
     ctx.restore();
   }
   ctx.restore();
@@ -1687,238 +1906,245 @@ function drawCone(x, y){
 
 function drawHazard(cue, y){
   const d = cue.def;
-  const x = roadX(hazardX(cue), cue.worldY);
-  ctx.save(); ctx.translate(x, y);
-  if (d.pict === 'pothole') {
-    ctx.fillStyle = '#0b0d12';
-    ctx.beginPath(); ctx.ellipse(0, 0, 32, 19, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#3d434f'; ctx.lineWidth = 2; ctx.stroke();
-  } else if (d.pict === 'cones') {
-    for (let i = -1; i <= 1; i++) drawCone(i * 22, i * 14);
-  } else if (d.pict === 'stoppedcar') {
-    ctx.rotate(roadAngle(cue.worldY));
-    drawVehicle(0, 0, '#8b3a3a', 0, false);
-    if (Math.floor(G.t * 3) % 2 === 0) {
-      ctx.fillStyle = '#ff5f57';
-      ctx.fillRect(-CONFIG.carW/2 - 4, -6, 6, 12);
-      ctx.fillRect(CONFIG.carW/2 - 2, -6, 6, 12);
+  if (ACTORS[d.pict]) {
+    for (const part of actorParts(cue)) drawActor(cue, part, roadX(part.x, cue.worldY + part.d), y - part.d);
+  } else {
+    const x = slotCenterX(0, cue.worldY);
+    if (d.pict === 'pothole') {                       // a dark hole with a pale broken rim
+      ctx.fillStyle = SCENE.kerb; ctx.beginPath(); ctx.ellipse(x, y, 35, 22, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#14120f'; ctx.beginPath(); ctx.ellipse(x, y + 1, 30, 17, 0, 0, 7); ctx.fill();
+    } else if (d.pict === 'cones') {
+      for (let w = 0; w <= d.len; w += 50)
+        for (const side of w % 100 ? [-34, 34] : [-12, 30]) drawCone(slotCenterX(0, cue.worldY + w) + side, y - w);
+    } else {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(roadAngle(cue.worldY));
+      drawVehicle(0, 0, '#C56A1F', 0, false);                          // parked: no lights, pale roof
+      ctx.fillStyle = SCENE.line; roundRectOn(ctx, -14, -6, 28, 30, 5); ctx.fill();
+      ctx.restore();
     }
-  } else if (d.pict === 'personroad') {
-    ctx.strokeStyle = '#f2e9d8'; ctx.fillStyle = '#f2e9d8'; ctx.lineWidth = 3.4;
-    figure(ctx, 0, 0, 44);
-  } else if (d.pict === 'child') {
-    ctx.strokeStyle = '#ffd166'; ctx.fillStyle = '#ffd166'; ctx.lineWidth = 3.6;
-    figure(ctx, 0, 0, 32);
+  }
+  const x = clamp(ACTORS[d.pict] ? roadX(Math.max(actorParts(cue)[0].x, laneX(1)), cue.worldY) : slotCenterX(0, cue.worldY), 0, CONFIG.W);
+  plate(d.hud, x, y - 66, cue.state === 'open' ? '#ffb0ab' : '#9aa3b8');
+}
+/* A dark name plate that never leaves the canvas. */
+function plate(text, x, y, ink, alpha = 0.92){
+  ctx.save();
+  ctx.font = font(800, 20); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.max(ctx.measureText(text).width + 20, 110), lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4);
+  ctx.fillStyle = 'rgba(8,10,16,' + alpha + ')'; roundRectOn(ctx, lx - w/2, y - 16, w, 32, 7); ctx.fill();
+  ctx.fillStyle = ink; ctx.fillText(text, lx, y);
+  ctx.restore();
+  return lx;
+}
+function drawActor(cue, part, x, y){
+  const kind = cue.def.pict, t = G.t * 9;
+  if (kind === 'turner' || kind === 'nosing') {
+    const a = part.a + roadAngle(cue.worldY);
+    if (cue.tuk) return drawTuk(x, y, cue.hue, a);
+    return drawVehicle(x, y, cue.hue, a, false, { ind: kind === 'turner' ? 'L' : null });
+  }
+  if (kind === 'person' || kind === 'stepout') return drawPerson(x, y, cue.def.slow && part.still ? 0 : t, kind === 'person' ? '#2E7D8C' : '#B23A2B', 1, SCENE.line);
+  if (kind === 'child') return drawPerson(x, y, cue.clock === null ? 0 : t * 1.5, '#E3A72C', 0.72, SCENE.line);
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(2, part.h / 2, part.w / 2, 4, 0, 0, 7); ctx.fill();
+  const k = part.still ? 0 : Math.sin(t * 1.6) * 4;
+  if (kind === 'dog') {
+    ctx.strokeStyle = ctx.fillStyle = '#E8D3A8'; ctx.lineCap = 'round'; ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    for (const [lx, m] of [[-8, 1], [-4, -1], [6, -1], [10, 1]]) { ctx.moveTo(lx, 1); ctx.lineTo(lx + k * m, 11); }
+    ctx.moveTo(12, -3); ctx.lineTo(18, -10); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(1, -1, 13, 6, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-14, -7, 6.5, 5, -0.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a6a3c'; ctx.beginPath(); ctx.ellipse(-11, -11, 2.4, 4, 0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#24211D'; ctx.beginPath(); ctx.arc(-19.5, -7, 1.6, 0, 7); ctx.fill();
+  } else {                                                    // a hen
+    ctx.strokeStyle = SCENE.centre; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(-1, 4); ctx.lineTo(-1 + k * 0.6, 10); ctx.moveTo(3, 4); ctx.lineTo(3 - k * 0.6, 10); ctx.stroke();
+    ctx.fillStyle = SCENE.line;
+    ctx.beginPath(); ctx.ellipse(1, 0, 8.5, 6, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(6, -3); ctx.lineTo(13, -9); ctx.lineTo(9, 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-7, -6 + k * 0.2, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#C8072A'; ctx.beginPath(); ctx.arc(-7, -10.5 + k * 0.2, 2.2, 0, 7); ctx.fill();
+    ctx.fillStyle = SCENE.centre; ctx.beginPath(); ctx.moveTo(-11, -7); ctx.lineTo(-15, -5.5); ctx.lineTo(-11, -4.5); ctx.fill();
   }
   ctx.restore();
-
-  ctx.save();
-  ctx.font = font(800, 20);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = Math.max(ctx.measureText(d.hud).width + 20, 110);
-  const lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4);
-  ctx.fillStyle = 'rgba(8,10,16,.92)';
-  roundRectOn(ctx, lx - w/2, y - 66, w, 32, 7); ctx.fill();
-  ctx.fillStyle = cue.state === 'open' ? '#ff9a94' : '#9aa3b8';
-  ctx.fillText(d.hud, lx, y - 50);
+}
+/* A mototaxi from above: one wheel in front, a canopy, two behind. Same length as a car. */
+function drawTuk(x, y, hue, a){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRectOn(ctx, -17, -30, 40, 70, 8); ctx.fill();
+  ctx.fillStyle = '#12151c'; roundRectOn(ctx, -4, -40, 8, 16, 3); ctx.fill();
+  roundRectOn(ctx, -22, 18, 8, 18, 3); ctx.fill(); roundRectOn(ctx, 14, 18, 8, 18, 3); ctx.fill();
+  ctx.fillStyle = hue; ctx.beginPath(); ctx.moveTo(-8, -32); ctx.lineTo(8, -32); ctx.lineTo(19, -8); ctx.lineTo(19, 38); ctx.lineTo(-19, 38); ctx.lineTo(-19, -8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = SCENE.line; roundRectOn(ctx, -15, -4, 30, 36, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(10,14,22,.75)'; roundRectOn(ctx, -11, -20, 22, 10, 3); ctx.fill();
   ctx.restore();
 }
 
 function drawRoadsideSign(cue, y){
-  const d = cue.def;
-  const s = 32;
+  const d = cue.def, s = 32, open = cue.state === 'open';
   // Signs stand on your side of the road, but must never fall off the canvas.
-  const x = clamp(roadX(ROAD_W + 34, cue.worldY), s + 10, CONFIG.W - s - 10);
+  const x = clamp(roadX(ROAD_W + 34, cue.worldY), s * 1.3 + 2, CONFIG.W - s * 1.3 - 2);
   ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = '#4a4f60'; ctx.fillRect(-3, s * 0.7, 6, 44);
+  ctx.fillStyle = '#4a4f60'; ctx.fillRect(-3, s, 6, 36);
   drawSignFace(ctx, d, s);
   ctx.restore();
 
   // Plain-language label, deliberately large — a learner reading this at speed is
   // the whole point, so it is sized to be read, not to look tidy.
   const limit = d.limit || (d.zone && d.zone.limit) || null;
+  const lx = plate(d.hud, x, y + s + 40, open ? '#ffffff' : '#9aa3b8', open ? 0.92 : 0.7);
+  if (limit === null || d.face === 'speed') return;          // a speed sign already says it
+  const by = y + s + 74;                                     // the required speed, impossible to miss
   ctx.save();
-  ctx.font = font(800, 20);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = Math.max(ctx.measureText(d.hud).width + 20, 110);
-  const lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4), ly = y + s + 34;
-  ctx.fillStyle = cue.state === 'open' ? 'rgba(8,10,16,.92)' : 'rgba(8,10,16,.7)';
-  roundRectOn(ctx, lx - w/2, ly - 16, w, 32, 7); ctx.fill();
-  ctx.strokeStyle = cue.state === 'open' ? 'rgba(255,255,255,.35)' : 'transparent';
-  ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.fillStyle = cue.state === 'open' ? '#ffffff' : '#9aa3b8';
-  ctx.fillText(d.hud, lx, ly);
-
-  // and the required speed as its own badge, impossible to miss
-  if (limit !== null) {
-    const by = ly + 34;
-    ctx.fillStyle = cue.state === 'open' ? '#ffffff' : '#8d96ad';
-    roundRectOn(ctx, lx - 40, by - 20, 80, 40, 8); ctx.fill();
-    ctx.fillStyle = '#c1272d';
-    ctx.font = font(900, 30);
-    ctx.fillText(String(limit), lx, by + 1);
-  }
+  ctx.fillStyle = open ? '#ffffff' : '#8d96ad'; roundRectOn(ctx, lx - 40, by - 20, 80, 40, 8); ctx.fill();
+  ctx.fillStyle = '#c1272d'; ctx.font = font(900, 30); ctx.fillText(String(limit), lx, by + 1);
   ctx.restore();
 }
 
-/* --- sign faces: drawn, never emoji, and shared with the guide -------- */
+/* --- sign faces: drawn, never emoji, and shared with the guide and the ghost ---
+ * Shapes, colours and pictograms follow the course's own drawings (figuras-nc/,
+ * Núcleo Común 2). s is half the sign's width. */
+const SIGN = { red: '#C8072A', yellow: '#F2C200', orange: '#EE7203', blue: '#1B57A8', ink: '#1A1A1A', white: '#FFFFFF' };
 function drawSignFace(c, def, s){
-  c.save(); c.lineJoin = 'round';
-  const face = def.face;
-  c.beginPath();
+  const face = def.face, p = def.pict;
+  c.save(); c.lineJoin = 'round'; c.lineCap = 'butt'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const type = px => '800 ' + px.toFixed(1) + 'px ui-sans-serif,system-ui,sans-serif';
   if (face === 'octagon') {
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI/8 + i * Math.PI/4;
-      c[i ? 'lineTo' : 'moveTo'](Math.cos(a)*s, Math.sin(a)*s);
-    }
-    c.closePath(); c.fillStyle = '#c1272d'; c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = s*0.09; c.stroke();
-  } else if (face === 'redring') {
-    c.arc(0, 0, s, 0, 7); c.fillStyle = '#fff'; c.fill();
-    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.2; c.stroke();
-  } else if (face === 'triangle') {
-    c.moveTo(0, -s*1.05); c.lineTo(s*1.02, s*0.76); c.lineTo(-s*1.02, s*0.76); c.closePath();
-    c.fillStyle = '#f5c518'; c.fill();
-    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.13; c.stroke();
-  } else if (face === 'downtri') {
-    c.moveTo(0, s*1.05); c.lineTo(s*1.02, -s*0.76); c.lineTo(-s*1.02, -s*0.76); c.closePath();
-    c.fillStyle = '#fff'; c.fill();
-    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.16; c.stroke();
+    c.beginPath();
+    for (let i = 0; i < 8; i++) c.lineTo(Math.cos(Math.PI/8 + i*Math.PI/4)*s*1.04, Math.sin(Math.PI/8 + i*Math.PI/4)*s*1.04);
+    c.closePath(); c.fillStyle = SIGN.red; c.fill();
+    c.strokeStyle = SIGN.white; c.lineWidth = s*0.08; c.stroke();
+    c.fillStyle = SIGN.white; c.font = type(s*0.62); c.fillText('ALTO', 0, s*0.04);
+  } else if (face === 'speed') {
+    const w = s*0.92, h = s*1.2;
+    roundRectOn(c, -w, -h, w*2, h*2, s*0.1); c.fillStyle = SIGN.white; c.fill();
+    c.strokeStyle = SIGN.ink; c.lineWidth = s*0.09; c.stroke();
+    c.fillStyle = SIGN.ink;
+    c.font = type(s*0.27); c.fillText('VELOCIDAD', 0, -s*0.86); c.fillText('MÁXIMA', 0, -s*0.56);
+    c.font = type(s*1.08); c.fillText(p, 0, s*0.16);
+    c.font = type(s*0.3);  c.fillText('km/h', 0, s*0.88);
   } else if (face === 'blue') {
-    roundRectOn(c, -s, -s, s*2, s*2, s*0.18);
-    c.fillStyle = '#1b57a8'; c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = s*0.09; c.stroke();
-  }
-  const ink = (face === 'octagon' || face === 'blue') ? '#fff' : '#15181f';
-  c.fillStyle = ink; c.strokeStyle = ink;
-  c.lineWidth = Math.max(1.4, s*0.09);
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  const p = def.pict, yOff = face === 'triangle' ? s*0.2 : 0;
-
-  if (p === 'STOP') { c.font = '800 ' + (s*0.62).toFixed(1) + 'px ui-sans-serif,sans-serif';
-                      c.fillText('STOP', 0, 0); }
-  else if (p === 'YIELD') { c.font = '800 ' + (s*0.34).toFixed(0) + 'px ui-sans-serif,sans-serif';
-                            c.fillText('GIVE', 0, -s*0.22); c.fillText('WAY', 0, s*0.12); }
-  else if (/^\d+$/.test(p)) { c.font = '800 ' + (s*0.8).toFixed(0) + 'px ui-sans-serif,sans-serif';
-                              c.fillText(p, 0, s*0.04); }
-  else if (p === 'person' || p === 'personroad') {
-    figure(c, 0, yOff, s*0.62);
-    if (p === 'person') c.fillRect(-s*0.55, yOff + s*0.46, s*1.1, s*0.07);
-  }
-  else if (p === 'children') { figure(c, -s*0.26, yOff + s*0.04, s*0.5);
-                               figure(c,  s*0.26, yOff - s*0.02, s*0.58); }
-  else if (p === 'worker') {
-    figure(c, -s*0.08, yOff - s*0.04, s*0.55);
-    c.beginPath(); c.moveTo(s*0.16, yOff + s*0.28); c.lineTo(s*0.46, yOff - s*0.3); c.stroke();
-    c.beginPath(); c.moveTo(-s*0.6, yOff + s*0.46); c.lineTo(0, yOff + s*0.2);
-    c.lineTo(s*0.6, yOff + s*0.46); c.closePath(); c.fill();
-  }
-  else if (p === 'skid') {
-    drawMiniCar(c, 0, yOff - s*0.16, s*0.36, ink);
-    c.beginPath();
-    for (let i = -1; i <= 1; i += 2) {
-      c.moveTo(i*s*0.34, yOff + s*0.22);
-      c.bezierCurveTo(i*s*0.1, yOff + s*0.34, i*s*0.58, yOff + s*0.42, i*s*0.3, yOff + s*0.56);
-    }
-    c.stroke();
-  }
-  else if (p === 'narrow') {
-    c.beginPath();
-    c.moveTo(-s*0.55, yOff + s*0.5); c.lineTo(-s*0.16, yOff - s*0.45);
-    c.moveTo(s*0.55, yOff + s*0.5);  c.lineTo(s*0.16, yOff - s*0.45); c.stroke();
-  }
-  else if (p === 'curveL' || p === 'curveR') {
-    const m = p === 'curveL' ? -1 : 1;
-    c.lineWidth = s*0.16;
-    c.beginPath(); c.moveTo(-m*s*0.22, yOff + s*0.48);
-    c.bezierCurveTo(-m*s*0.22, yOff + s*0.02, m*s*0.2, yOff + s*0.12, m*s*0.2, yOff - s*0.22); c.stroke();
-    c.beginPath(); c.moveTo(m*s*0.2, yOff - s*0.52); c.lineTo(m*s*0.2 + s*0.22, yOff - s*0.18);
-    c.lineTo(m*s*0.2 - s*0.22, yOff - s*0.18); c.closePath(); c.fill();
-  }
-  else if (p === 'signals') {
-    c.fillRect(-s*0.2, yOff - s*0.5, s*0.4, s*0.95);
-    c.fillStyle = face === 'triangle' ? '#f5c518' : '#fff';
-    for (let i = 0; i < 3; i++) {
-      c.beginPath(); c.arc(0, yOff - s*0.32 + i*s*0.3, s*0.1, 0, 7); c.fill();
-    }
-  }
-  else if (p === 'cycle') {
-    c.lineWidth = Math.max(1.2, s*0.07);
-    c.beginPath(); c.arc(-s*0.3, yOff + s*0.22, s*0.22, 0, 7); c.stroke();
-    c.beginPath(); c.arc( s*0.3, yOff + s*0.22, s*0.22, 0, 7); c.stroke();
-    c.beginPath(); c.moveTo(-s*0.3, yOff + s*0.22); c.lineTo(0, yOff - s*0.1);
-    c.lineTo(s*0.3, yOff + s*0.22); c.moveTo(0, yOff - s*0.1); c.lineTo(s*0.1, yOff - s*0.34);
-    c.stroke();
-  }
-  else if (p === 'animal') {
-    c.beginPath();
-    c.ellipse(0, yOff + s*0.05, s*0.42, s*0.24, 0, 0, 7); c.fill();
-    c.beginPath(); c.moveTo(s*0.3, yOff - s*0.06); c.lineTo(s*0.52, yOff - s*0.42);
-    c.lineTo(s*0.62, yOff - s*0.18); c.closePath(); c.fill();
-    c.lineWidth = Math.max(1.4, s*0.08);
-    c.beginPath();
-    c.moveTo(-s*0.24, yOff + s*0.26); c.lineTo(-s*0.28, yOff + s*0.56);
-    c.moveTo(s*0.16, yOff + s*0.26);  c.lineTo(s*0.2, yOff + s*0.56); c.stroke();
-  }
-  else if (p === 'bump') {
-    c.lineWidth = Math.max(1.6, s*0.1);
-    c.beginPath();
-    c.moveTo(-s*0.55, yOff + s*0.3);
-    c.quadraticCurveTo(-s*0.2, yOff - s*0.42, s*0.05, yOff + s*0.3);
-    c.quadraticCurveTo(s*0.3, yOff - s*0.2, s*0.55, yOff + s*0.3);
-    c.stroke();
-  }
-  else if (p === 'tunnel') {
-    c.beginPath();
-    c.moveTo(-s*0.55, s*0.5); c.lineTo(-s*0.55, -s*0.05);
-    c.arc(0, -s*0.05, s*0.55, Math.PI, 0); c.lineTo(s*0.55, s*0.5); c.closePath(); c.stroke();
-    c.beginPath(); c.moveTo(-s*0.18, s*0.5); c.lineTo(-s*0.18, s*0.05);
-    c.arc(0, s*0.05, s*0.18, Math.PI, 0); c.lineTo(s*0.18, s*0.5); c.closePath(); c.fill();
-  }
-  else if (p === 'rain') {
+    roundRectOn(c, -s, -s, s*2, s*2, s*0.18); c.fillStyle = SIGN.blue; c.fill();
+    c.strokeStyle = SIGN.white; c.lineWidth = s*0.09; c.stroke();
+    c.fillStyle = c.strokeStyle = SIGN.white;
     c.beginPath(); c.arc(-s*0.22, -s*0.16, s*0.26, 0, 7); c.arc(s*0.14, -s*0.2, s*0.3, 0, 7); c.fill();
     c.fillRect(-s*0.46, -s*0.2, s*0.9, s*0.24);
-    for (let i = -1; i <= 1; i++) {
-      c.beginPath(); c.moveTo(i*s*0.32, s*0.16); c.lineTo(i*s*0.32 - s*0.1, s*0.52); c.stroke();
-    }
+    for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i*s*0.32, s*0.16); c.lineTo(i*s*0.32 - s*0.1, s*0.52); c.stroke(); }
+  } else {                                                        // the diamond
+    const r = s*1.25;
+    c.beginPath(); c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath();
+    c.fillStyle = face === 'orange' ? SIGN.orange : SIGN.yellow; c.fill();
+    c.strokeStyle = SIGN.ink; c.lineWidth = s*0.1; c.stroke();
+    c.fillStyle = c.strokeStyle = SIGN.ink;
+    diamondPict(c, p, s, face === 'orange' ? SIGN.orange : SIGN.yellow);
   }
-  else if (p === 'horn') {
-    c.beginPath();
-    c.moveTo(-s*0.5, -s*0.18); c.lineTo(-s*0.1, -s*0.18); c.lineTo(s*0.2, -s*0.5);
-    c.lineTo(s*0.2, s*0.5); c.lineTo(-s*0.1, s*0.18); c.lineTo(-s*0.5, s*0.18);
-    c.closePath(); c.fill();
-    for (let i = 1; i <= 2; i++) {
-      c.beginPath(); c.arc(s*0.26, 0, s*(0.18 + i*0.16), -Math.PI/3, Math.PI/3); c.stroke();
-    }
+  c.restore();
+}
+function diamondPict(c, p, s, ground){
+  const line = (w, ...pts) => { c.lineWidth = s*w; c.beginPath(); for (const [x, y] of pts) c.lineTo(x*s, y*s); c.stroke(); };
+  const dot = (x, y, r) => { c.beginPath(); c.arc(x*s, y*s, r*s, 0, 7); c.fill(); };
+  const man = (x, y, h) => {                                      // the course's standing figure
+    dot(x, y - h*0.42, h*0.13); c.lineCap = 'round';
+    line(h*0.13, [x, y - h*0.22], [x, y + h*0.08]);
+    line(h*0.1, [x - h*0.2, y - h*0.02], [x, y - h*0.2], [x + h*0.2, y - h*0.02]);
+    line(h*0.11, [x - h*0.15, y + h*0.46], [x, y + h*0.06], [x + h*0.15, y + h*0.46]);
+    c.lineCap = 'butt';
+  };
+  if (p === 'curveL' || p === 'curveR') {
+    c.save(); if (p === 'curveL') c.scale(-1, 1);
+    c.lineWidth = s*0.19; c.beginPath(); c.moveTo(-s*0.27, s*0.86); c.lineTo(-s*0.27, s*0.1);
+    c.quadraticCurveTo(-s*0.27, -s*0.32, s*0.22, -s*0.32); c.stroke();
+    c.beginPath(); c.moveTo(s*0.7, -s*0.32); c.lineTo(s*0.2, -s*0.6); c.lineTo(s*0.2, -s*0.04); c.closePath(); c.fill();
+    c.restore();
+  } else if (p === 'children') { man(-0.27, 0.08, 0.98); man(0.32, 0.2, 0.78); }
+  else if (p === 'person') { man(0, -0.12, 1.1); line(0.1, [-0.48, 0.6], [0.48, 0.6]); }
+  else if (p === 'bump') {
+    c.lineWidth = s*0.17; c.beginPath(); c.arc(0, s*0.62, s*0.78, Math.PI*1.2, Math.PI*1.8); c.stroke();
+    line(0.12, [-0.64, 0.48], [0.64, 0.48]);
+  } else if (p === 'skid') {
+    roundRectOn(c, -s*0.22, -s*0.55, s*0.44, s*0.78, s*0.1); c.fill();
+    c.fillStyle = SIGN.white; roundRectOn(c, -s*0.16, -s*0.36, s*0.32, s*0.25, s*0.05); c.fill();
+    c.lineWidth = s*0.12; c.beginPath(); c.moveTo(-s*0.58, s*0.58);
+    c.bezierCurveTo(-s*0.2, s*0.28, s*0.05, s*0.92, s*0.58, s*0.56); c.stroke();
+  } else if (p === 'cow') {
+    roundRectOn(c, -s*0.3, -s*0.26, s*0.9, s*0.5, s*0.14); c.fill();          // body
+    roundRectOn(c, -s*0.68, -s*0.22, s*0.36, s*0.34, s*0.12); c.fill();       // head
+    c.fillRect(-s*0.4, -s*0.2, s*0.2, s*0.22);
+    for (const x of [-0.24, -0.1, 0.34, 0.48]) c.fillRect(x*s, s*0.18, s*0.1, s*0.36);
+    line(0.06, [-0.62, -0.2], [-0.66, -0.36]); line(0.06, [-0.48, -0.2], [-0.44, -0.38]);
+    line(0.06, [0.58, -0.2], [0.7, 0.04], [0.68, 0.26]);
+    c.fillStyle = ground;
+    c.beginPath(); c.ellipse(s*0.02, -s*0.1, s*0.13, s*0.09, 0, 0, 7); c.ellipse(s*0.36, -s*0.02, s*0.1, s*0.07, 0, 0, 7); c.fill();
+    dot(-0.58, -0.1, 0.035);
+  } else if (p === 'cycle') {
+    c.lineWidth = s*0.1;
+    for (const x of [-0.4, 0.4]) { c.beginPath(); c.arc(x*s, s*0.32, s*0.27, 0, 7); c.stroke(); }
+    line(0.07, [-0.4, 0.32], [-0.12, -0.02], [0.3, -0.02], [0.4, 0.32]); line(0.07, [0.3, -0.02], [0.06, 0.34], [-0.12, -0.02]);
+    line(0.13, [-0.14, -0.1], [0.12, -0.34], [0.34, -0.1]); dot(0.26, -0.52, 0.14);
+  } else if (p === 'worker') {
+    dot(-0.26, -0.58, 0.14); c.lineCap = 'round';
+    line(0.22, [-0.2, -0.34], [0, 0.06]); line(0.11, [-0.16, -0.26], [0.16, 0.0]);
+    line(0.13, [-0.16, 0.5], [0, 0.08], [0.2, 0.5]); c.lineCap = 'butt';
+    line(0.07, [0.02, -0.14], [0.4, 0.4]); line(0.16, [0.34, 0.3], [0.46, 0.5]); line(0.06, [-0.42, 0.56], [0.5, 0.56]);
   }
-  else if (p === 'arrowL') {
-    const dir = -1;
-    c.beginPath();
-    c.moveTo(dir*s*0.55, 0); c.lineTo(dir*s*0.05, -s*0.45); c.lineTo(dir*s*0.05, -s*0.16);
-    c.lineTo(-dir*s*0.55, -s*0.16); c.lineTo(-dir*s*0.55, s*0.16); c.lineTo(dir*s*0.05, s*0.16);
-    c.lineTo(dir*s*0.05, s*0.45); c.closePath(); c.fill();
-  }
+}
 
-  if (def.id === 'noHorn') {
-    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.16;
-    c.beginPath(); c.moveTo(-s*0.62, s*0.62); c.lineTo(s*0.62, -s*0.62); c.stroke();
+/* --- hazard pictograms, one colour, for the ghost and the guide --------- */
+function drawHazardIcon(c, pict, s, ink, ground){
+  c.save(); c.fillStyle = c.strokeStyle = ink; c.lineJoin = 'round'; c.lineCap = 'round';
+  const line = (w, ...pts) => { c.lineWidth = s*w; c.beginPath(); for (const [x, y] of pts) c.lineTo(x*s, y*s); c.stroke(); };
+  const blob = (x, y, rx, ry) => { c.beginPath(); c.ellipse(x*s, y*s, rx*s, ry*s, 0, 0, 7); c.fill(); };
+  const car = (x, y, a, k = 1) => { c.save(); c.translate(x*s, y*s); c.rotate(a); c.fillStyle = ink;
+    roundRectOn(c, -s*0.2*k, -s*0.36*k, s*0.4*k, s*0.72*k, s*0.09*k); c.fill();
+    c.fillStyle = ground; roundRectOn(c, -s*0.14*k, -s*0.23*k, s*0.28*k, s*0.16*k, s*0.04*k); c.fill(); c.restore(); };
+  const arrow = (x, y, a) => { c.save(); c.translate(x*s, y*s); c.rotate(a); c.beginPath();
+    c.moveTo(0, -s*0.2); c.lineTo(s*0.16, s*0.06); c.lineTo(-s*0.16, s*0.06); c.closePath(); c.fill(); c.restore(); };
+  const man = (x, y, h) => { c.lineWidth = s*0.1; figure(c, x*s, y*s, h*s); };
+  if (pict === 'dog') {
+    blob(0.04, 0.04, 0.4, 0.2); blob(-0.46, -0.2, 0.19, 0.15); line(0.16, [-0.26, -0.04], [-0.42, -0.16]);
+    line(0.09, [-0.36, -0.3], [-0.3, -0.46]); line(0.08, [0.4, -0.04], [0.62, -0.3]);
+    for (const x of [-0.24, -0.1, 0.22, 0.36]) line(0.09, [x, 0.14], [x - 0.04, 0.5]);
+  } else if (pict === 'hen') {
+    blob(0.04, 0.08, 0.36, 0.27); blob(-0.3, -0.3, 0.16, 0.15); line(0.2, [-0.16, -0.06], [-0.28, -0.26]);
+    line(0.13, [0.34, 0], [0.56, -0.28]); line(0.08, [-0.46, -0.28], [-0.58, -0.24]); line(0.09, [-0.34, -0.46], [-0.24, -0.46]);
+    line(0.07, [-0.04, 0.34], [-0.06, 0.58]); line(0.07, [0.14, 0.34], [0.12, 0.58]);
+  } else if (pict === 'person') { man(0.12, 0, 1.15); arrow(-0.56, 0.02, -Math.PI/2); }
+  else if (pict === 'child') { man(0.1, 0.12, 0.85); line(0.07, [0.46, -0.2], [0.68, -0.2]); line(0.07, [0.46, 0.06], [0.68, 0.06]); arrow(-0.5, 0.1, -Math.PI/2); }
+  else if (pict === 'stepout') { line(0.08, [0.1, -0.66], [0.1, 0.66]); man(0.42, 0, 1.05); arrow(-0.28, 0, -Math.PI/2); }
+  else if (pict === 'turner') { car(-0.4, -0.3, Math.PI); c.lineWidth = s*0.1; c.beginPath(); c.moveTo(-s*0.4, s*0.16); c.quadraticCurveTo(-s*0.4, s*0.46, s*0.2, s*0.46); c.stroke(); arrow(0.4, 0.46, Math.PI/2); }
+  else if (pict === 'nosing') { line(0.08, [-0.1, -0.66], [-0.1, -0.3]); line(0.08, [-0.1, 0.3], [-0.1, 0.66]); car(0.2, 0, -Math.PI/2); arrow(-0.46, 0, -Math.PI/2); }
+  else if (pict === 'parked') { car(0.18, 0.02, 0, 1.35); c.lineWidth = s*0.1; c.beginPath(); c.moveTo(-s*0.14, s*0.62); c.quadraticCurveTo(-s*0.62, s*0.1, -s*0.3, -s*0.42); c.stroke(); arrow(-0.2, -0.52, 0.6); }
+  else if (pict === 'pothole') { blob(0, 0.06, 0.6, 0.34); c.fillStyle = ground; blob(0.02, 0.1, 0.46, 0.22); c.fillStyle = ink; blob(0.04, 0.14, 0.3, 0.12); }
+  else if (pict === 'cones') { for (const [x, y] of [[-0.36, 0.14], [0.36, 0.14], [0, -0.16]]) { c.fillStyle = ink; c.beginPath(); c.moveTo(x*s, (y - 0.34)*s); c.lineTo((x + 0.24)*s, (y + 0.3)*s); c.lineTo((x - 0.24)*s, (y + 0.3)*s); c.closePath(); c.fill(); c.fillStyle = ground; c.fillRect((x - 0.13)*s, (y - 0.02)*s, s*0.26, s*0.1); } }
+  else if (pict === 'reckless') {                                // headlights, flashing
+    roundRectOn(c, -s*0.5, -s*0.16, s, s*0.56, s*0.14); c.fill(); roundRectOn(c, -s*0.34, -s*0.46, s*0.68, s*0.36, s*0.1); c.fill();
+    c.fillStyle = ground; roundRectOn(c, -s*0.26, -s*0.38, s*0.52, s*0.2, s*0.05); c.fill();
+    for (const x of [-0.3, 0.3]) { c.beginPath(); c.arc(x*s, s*0.1, s*0.12, 0, 7); c.fill(); }
+    c.fillStyle = c.strokeStyle = ink;
+    for (const m of [-1, 1]) for (const a of [-0.35, 0, 0.35]) line(0.06, [m*0.62, 0.1 + a*0.6], [m*0.84, 0.1 + a*1.3]);
   }
   c.restore();
 }
 
-/* Someone walking: dark on the pale lane, a bright shirt, a shadow, moving legs. */
-function drawWalker(w){
-  const y = screenY(w.worldY), k = Math.sin(w.step) * 7;
-  if (y < -40 || y > CONFIG.H + 40) return;
-  ctx.save(); ctx.translate(slotCenterX(-1, w.worldY) + w.x, y);
+/* Someone on foot: a bright shirt, a shadow, moving legs. Dark limbs on the pale
+   pedestrian lane, pale ones on the dark road. `step` 0 stands still, k is the size. */
+function drawPerson(x, y, step, shirt, k, limbs){
+  const m = Math.sin(step) * 7;
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
   ctx.fillStyle = 'rgba(0,0,0,.28)';
   ctx.beginPath(); ctx.ellipse(3, 21, 12, 4, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = ctx.fillStyle = '#24211D'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-k, 20); ctx.moveTo(0, 4); ctx.lineTo(k, 20);
-  ctx.moveTo(0, -8); ctx.lineTo(k * 1.2, 2); ctx.moveTo(0, -8); ctx.lineTo(-k * 1.2, 2); ctx.stroke();
+  ctx.strokeStyle = ctx.fillStyle = limbs; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-m, 20); ctx.moveTo(0, 4); ctx.lineTo(m, 20);
+  ctx.moveTo(0, -8); ctx.lineTo(m * 1.2, 2); ctx.moveTo(0, -8); ctx.lineTo(-m * 1.2, 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, -18, 6, 0, 7); ctx.fill();
-  ctx.fillStyle = '#B23A2B'; roundRectOn(ctx, -5, -12, 10, 17, 4); ctx.fill();
+  ctx.fillStyle = shirt; roundRectOn(ctx, -5, -12, 10, 17, 4); ctx.fill();
   ctx.restore();
+}
+function drawWalker(w){
+  const y = screenY(w.worldY);
+  if (y > -40 && y < CONFIG.H + 40) drawPerson(slotCenterX(-1, w.worldY) + w.x, y, w.step, '#B23A2B', 1, '#24211D');
 }
 function figure(c, x, y, h){
   c.save(); c.translate(x, y);
@@ -1929,10 +2155,6 @@ function figure(c, x, y, h){
   c.moveTo(0, h*0.06); c.lineTo(h*0.22, h*0.44);
   c.moveTo(-h*0.24, -h*0.06); c.lineTo(h*0.24, -h*0.14);
   c.stroke(); c.restore();
-}
-function drawMiniCar(c, x, y, w, fill){
-  c.save(); c.translate(x, y); c.fillStyle = fill;
-  roundRectOn(c, -w/2, -w*0.78, w, w*1.56, w*0.22); c.fill(); c.restore();
 }
 function roundRectOn(c, x, y, w, h, r){
   c.beginPath();
@@ -1985,7 +2207,7 @@ function finish(reason){
     : 'Completed all ' + CONFIG.totalCues + ' cues, ' + (passed ? 'at or above ' : 'but below ')
       + 'the ' + CONFIG.passMark + '% pass mark.';
   const tb = $('eBreak'); tb.innerHTML = '';
-  for (const k of ['sign','warn','zone','hazard','action']) {
+  for (const k of ['sign','warn','zone','hazard']) {
     const b = G.byCat[k];
     const tr = document.createElement('tr');
     const c1 = document.createElement('td'); c1.textContent = CAT_LABEL[k];
@@ -2139,7 +2361,7 @@ function buildLegend(){
   host.innerHTML = '';
   for (const [cat, title] of [['sign','Signs you must obey'], ['warn','Warnings'],
                               ['zone','Zones — hold the limit throughout'],
-                              ['hazard','Hazards'], ['action','Vehicle controls']]) {
+                              ['hazard','Hazards']]) {
     const h = document.createElement('div');
     h.className = 'lgcat'; h.textContent = title; host.appendChild(h);
     for (const def of CUE_LIBRARY.filter(d => d.cat === cat)) {
@@ -2150,30 +2372,17 @@ function buildLegend(){
       const cc = c.getContext('2d');
       cc.setTransform(dpr, 0, 0, dpr, 0, 0);
       cc.translate(S/2, S/2);
-      if (def.kind === 'hazard') {
-        cc.strokeStyle = '#f2e9d8'; cc.lineWidth = 2;
-        if (def.pict === 'pothole') { cc.fillStyle = '#0b0d12';
-          cc.beginPath(); cc.ellipse(0,0,13,8,0,0,7); cc.fill(); cc.stroke(); }
-        else if (def.pict === 'stoppedcar') { cc.fillStyle = '#8b3a3a';
-          roundRectOn(cc,-7,-11,14,22,3); cc.fill(); }
-        else if (def.pict === 'cones') { drawConeOn(cc, 0, 2); }
-        else { cc.fillStyle = def.pict === 'child' ? '#ffd166' : '#f2e9d8';
-               cc.strokeStyle = cc.fillStyle; figure(cc, 0, 0, 24); }
-      } else drawSignFace(cc, def, 15);
+      if (def.face) drawSignFace(cc, def, def.face === 'speed' ? 13 : 12.5);
+      else { roundRectOn(cc, -16, -16, 32, 32, 6); cc.fillStyle = '#24211D'; cc.fill(); cc.strokeStyle = SCENE.centre; cc.lineWidth = 1.5; cc.stroke();
+             drawHazardIcon(cc, def.pict, 13, SCENE.line, '#24211D'); }
       const tx = document.createElement('div'); tx.className = 'tx';
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.label;
-      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = def.rule;
+      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = def.tip;
       tx.appendChild(nm); tx.appendChild(rl);
       row.appendChild(c); row.appendChild(tx); host.appendChild(row);
     }
   }
 }
-function drawConeOn(c, x, y){
-  c.fillStyle = '#f08c2e';
-  c.beginPath(); c.moveTo(x, y-11); c.lineTo(x+8, y+7); c.lineTo(x-8, y+7); c.closePath(); c.fill();
-  c.fillStyle = '#fff'; c.fillRect(x-5, y-1, 10, 3);
-}
-
 /* --- Sessions and your own best ---------------------------------------- *
  * Every session is kept in this browser and shown on screen; nothing is
  * uploaded. Sessions belong to the device, not to an account.
