@@ -1,0 +1,11 @@
+{
+  "name": "road-sense-dev",
+  "private": true,
+  "description": "Development tools for Road Sense. Nothing here ships with the game.",
+  "scripts": {
+    "test": "node tests/run-all.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}
