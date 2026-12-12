@@ -252,8 +252,8 @@ async function main(){
   check('head-on in the oncoming lane is a crash, shown as CHOQUE', await run(() => {
     emptyRoad(80); G.player.slot = 2; G.traffic = [{ kind: 'oncoming', slot: 2, dir: -1, worldY: 700, bike: false, speed: 60, off: 0, yaw: 0, ind: null, hue: '#fff' }];
     simulate(() => hold(80), { seconds: 2 });
-    return [G.crashed && G.crashed.reason, document.getElementById('eLabel').textContent];
-  }), ['Head-on collision', 'CHOQUE']);
+    return [G.crashed && G.crashed.reason, document.getElementById('eVerdict').textContent];
+  }), ['crash.headOn', 'CHOQUE']);
 
   console.log('\nPeople on the pedestrian lane');
   const walk = await run(() => {
@@ -272,10 +272,10 @@ async function main(){
   const meet = (slot, speed) => page.evaluate(([slot, speed]) => {
     emptyRoad(speed); G.player.slot = slot; G.walkers = [{ worldY: 400, dir: -1, x: 0, step: 0 }];
     simulate(() => hold(speed), { seconds: 4 });
-    return [G.crashed && G.crashed.reason, document.getElementById('eLabel').textContent];
+    return [G.crashed && G.crashed.reason, document.getElementById('eVerdict').textContent];
   }, [slot, speed]);
-  check('driving onto that lane and hitting one is an accident: CHOQUE', await meet(-1, 60), ['Hit a person on the pedestrian lane', 'CHOQUE']);
-  check('even slowly', (await meet(-1, 20))[0], 'Hit a person on the pedestrian lane');
+  check('driving onto that lane and hitting one is an accident: CHOQUE', await meet(-1, 60), ['crash.person', 'CHOQUE']);
+  check('even slowly', (await meet(-1, 20))[0], 'crash.person');
   check('passing one from your own lane is fine', (await meet(0, 80))[0], null);
 
   console.log('\nSpeed bumps');
@@ -303,7 +303,7 @@ async function main(){
     emptyRoad(); G.judged = 12; G.points = 1; G.scoredFaults = [{}, {}, {}]; return pct(); }), 0);
   check('the end screen lists each fault with its tip', await run(() => {
     emptyRoad(40); G.judged = G.points = 20; changeLane(-1); simulate(() => hold(40), { seconds: 6 }); finish('Test');
-    return document.getElementById('eLost').textContent.includes('−2' + FAULT_TIP.F1); }), true);
+    return document.getElementById('eLost').textContent.includes('−2' + t('fault.F1')); }), true);
 
   console.log('\nPedestrian lane (F1)');
   check('going in: one fault', await run(() => {
@@ -318,10 +318,10 @@ async function main(){
       changeLane(-1); simulate(() => hold(40), { seconds: 0.4 });
       if (G.phase === 'running') { changeLane(1); simulate(() => hold(40), { seconds: gap }); }
     }
-    return [G.phase, G.crashed, document.getElementById('eVerdict').textContent, document.getElementById('eReason').textContent.slice(0, 33)];
+    return [G.phase, G.crashed, document.getElementById('eVerdict').textContent, document.getElementById('eReason').textContent.slice(0, 31)];
   }, gap);
   check('a third entry within 5 s ends the run: NO APROBADO, not a crash', await weave(0.4),
-    ['over', null, 'NO APROBADO', 'Manejaste en el carril peatonal o']);
+    ['over', null, 'NO APROBADO', 'Manejaste en el carril peatonal']);
   check('three entries spread out do not', (await weave(3))[0], 'running');
   check('steering right again from there is off the road, not further', await run(() => {
     emptyRoad(40); changeLane(-1); simulate(null, { seconds: 0.4 }); changeLane(-1); return [G.player.slot, G.player.offRoadTries]; }), [-1, 1]);
@@ -365,8 +365,8 @@ async function main(){
 
   console.log('\nEndings with no contact are NO APROBADO, never CHOQUE');
   const ending = fn => page.evaluate(fn).then(() => page.evaluate(() =>
-    [G.crashed, document.getElementById('eVerdict').textContent, document.getElementById('eLabel').textContent !== 'CHOQUE']));
-  const want = [null, 'NO APROBADO', true];
+    [G.crashed, document.getElementById('eVerdict').textContent]));
+  const want = [null, 'NO APROBADO'];
   check('never moved off', await ending(() => { emptyRoad(0); G.player.moved = false; simulate(null, { seconds: 30 }); }), want);
   check('stopped in the road', await ending(() => { emptyRoad(0); simulate(null, { seconds: 20 }); }), want);
   check('wrong way', await ending(() => { emptyRoad(60); G.player.slot = 2; simulate(() => hold(60), { seconds: 5 }); }), want);

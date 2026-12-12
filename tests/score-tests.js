@@ -23,7 +23,7 @@ async function main(){
     if (hit) crash(hit); else finish(reason);
     await new Promise(r => setTimeout(r, 30));
     const $ = id => document.getElementById(id);
-    return { score: $('eScore').textContent, verdict: $('eVerdict').textContent, label: $('eLabel').textContent,
+    return { score: $('eScore').textContent, verdict: $('eVerdict').textContent,
              code: $('eCode').classList.contains('hidden') ? null : $('eCodeText').textContent };
   }, [points, opts]);
 
@@ -36,10 +36,10 @@ async function main(){
   const r94 = await end(50, { faults: 3 });
   check('50 of 50 with 3 faults is 94%', [r94.score, r94.code !== null], ['94%', true]);
   check('faults can cost the discount', (await end(46, { faults: 2 })).code, null);
-  const crashed = await end(48, { crash: 'Head-on collision' });
-  check('a crash at 96%, even on the last cue, is CHOQUE: not passed, no code', crashed, { score: '96%', verdict: '', label: 'CHOQUE', code: null });
-  const late = await end(48, { judged: 49, reason: 'Ran out of time' });
-  check('49 cues at 98% when time runs out: NO APROBADO, no code', [late.verdict, late.label !== 'CHOQUE', late.code], ['NO APROBADO', true, null]);
+  const crashed = await end(48, { crash: 'crash.headOn' });
+  check('a crash at 96%, even on the last cue, is CHOQUE: not passed, no code', crashed, { score: '96%', verdict: 'CHOQUE', code: null });
+  const late = await end(48, { judged: 49, reason: 'over.time' });
+  check('49 cues at 98% when time runs out: NO APROBADO, no code', [late.verdict, late.code], ['NO APROBADO', null]);
 
   console.log('\nWhat counts');
   check('the score does not dip while a cue is only announced', await run(() => {
@@ -47,7 +47,7 @@ async function main(){
     simulate(() => hold(50), { seconds: 15, until: () => c.scored, each: () => seen.add(pct()) }); return [...seen]; }), [100]);
   check('the hazard you crash into counts as a lost cue', await run(() => {
     emptyRoad(80); G.points = G.judged = 12; addCue('stopped', 700); simulate(() => hold(80), { seconds: 5 });
-    return [G.crashed.reason, G.judged, pct(), G.lost.map(l => l.id)]; }), ['Hit a stopped vehicle', 13, 92, ['stopped']]);
+    return [G.crashed.reason, G.judged, pct(), G.lost.map(l => l.id)]; }), ['crash.parked', 13, 92, ['stopped']]);
   check('the same fault twice within 5 s counts once, again after 5 s', await run(() => {
     emptyRoad(40); scoredFault('F3'); G.t += 4.9; scoredFault('F3'); const n = G.scoredFaults.length; G.t += 0.2; scoredFault('F3'); return [n, G.scoredFaults.length]; }), [1, 2]);
   check('different faults at once all count', await run(() => { emptyRoad(); scoredFault('F1'); scoredFault('F3'); return faults(); }), 'F1 F3');
@@ -67,9 +67,9 @@ async function main(){
   console.log('\nTus 3 lecciones');
   const top = (lost, faultIds) => page.evaluate(([lost, faultIds]) => {
     emptyRoad(); G.judged = G.completed = 50; G.points = 50 - lost.length;
-    G.lost = lost.map(([id, t]) => ({ n: 1, id, label: CUE_LIBRARY.find(d => d.id === id).label, why: 'x', t }));
+    G.lost = lost.map(([id, t]) => ({ n: 1, id, why: 'why.sign', limit: 35, t }));
     G.scoredFaults = faultIds.map(([id, t]) => ({ id, t, n: 1 }));
-    finish(null); return document.getElementById('eTop').innerText.split('\n').filter(Boolean); }, [lost, faultIds]);
+    finish(null); return document.getElementById('eTop').innerText.split('\n').map(s => s.trim()).filter(Boolean); }, [lost, faultIds]);
   const three = await top([['bump', 10], ['dog', 20], ['bump', 30], ['school', 5], ['stopline', 40]], [['F3', 50], ['F3', 60], ['F3', 70]]);
   check('the three that cost most, with their tips: most frequent first, then earliest', three, ['Tus 3 lecciones',
     'Pon la direccional antes de cambiar de carril.', '3 veces', 'Baja a 35 o menos antes del túmulo.', 'Túmulo · 2 veces',
@@ -77,7 +77,7 @@ async function main(){
   check('cues with the same tip are one lesson', await top([['curveL', 1], ['curveR', 2]], []),
     ['Tu lección', 'Antes de la curva, baja a 50 y mantenla hasta salir.', 'Curva a la izquierda · Curva a la derecha · 2 veces']);
   check('nothing lost', await top([], []), ['¡Manejo impecable! Sigue así.']);
-  check('no praise after a crash', await run(() => { emptyRoad(); crash('Head-on collision'); return document.getElementById('eTop').innerText; }), '');
+  check('no praise after a crash', await run(() => { emptyRoad(); crash('crash.headOn'); return document.getElementById('eTop').innerText; }), '');
 
   console.log('\nThe code');
   const code = (...a) => page.evaluate(a => refCode(...a), a);

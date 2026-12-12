@@ -1,251 +1,298 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Road Sense — learn to drive</title>
+<meta name="theme-color" content="#24211D">
+<title>Road Sense — Km Cero</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/brand/favicon-48.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon-180.png">
 <style>
+  @font-face{font-family:"Zilla Slab";font-weight:500;font-display:swap;src:url(assets/fonts/ZillaSlab-Medium.woff2) format("woff2")}
+  @font-face{font-family:"Zilla Slab";font-weight:500;font-style:italic;font-display:swap;src:url(assets/fonts/ZillaSlab-MediumItalic.woff2) format("woff2")}
+  @font-face{font-family:"Zilla Slab";font-weight:700;font-display:swap;src:url(assets/fonts/ZillaSlab-Bold.woff2) format("woff2")}
+  @font-face{font-family:Archivo;font-weight:400;font-display:swap;src:url(assets/fonts/Archivo-Regular.woff2) format("woff2")}
+  @font-face{font-family:Archivo;font-weight:600;font-display:swap;src:url(assets/fonts/Archivo-SemiBold.woff2) format("woff2")}
+  @font-face{font-family:Archivo;font-weight:700;font-display:swap;src:url(assets/fonts/Archivo-Bold.woff2) format("woff2")}
   :root{
-    /* 1 unit = 1% of the STAGE's short edge, set by fitStage(). Falls back to
-       viewport vmin so the file still renders before the first fit. */
+    /* Km Cero "Carretera" palette v2.1 */
+    --cal:#F4EFE6; --cal-claro:#FBF8F2; --asfalto:#24211D; --asfalto-suave:#3E3931; --piedra:#DDD3C2;
+    --verde:#2E6A4C; --ocre:#C56A1F; --sol:#E3A72C; --ladrillo:#B23A2B;
+    --body:Archivo,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --title:"Zilla Slab",Rockwell,Georgia,serif;
+    /* 1 unit = 1% of the STAGE's short edge, set by fitStage() */
     --u:1vmin;
-    --bg:#0b0d12; --ink:#e8eaf2; --muted:#98a0b6;
-    --good:#43d17c; --bad:#ff5f57; --warn:#f7b955; --accent:#7aa2f7;
-    --panel:rgba(12,14,20,.95); --line:#2a2f3f;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
-    font:16px/1.4 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    user-select:none;-webkit-user-select:none;touch-action:manipulation}
-  #fit{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
-  #stage{position:relative;background:#0f1218;overflow:hidden;touch-action:none;
-    box-shadow:0 0 0 1px var(--line),0 24px 60px rgba(0,0,0,.6)}
-  canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--asfalto);color:var(--asfalto);font:16px/1.4 var(--body);
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;-webkit-text-size-adjust:100%}
+  button,input,a{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .hidden{display:none !important}
 
+  /* ---- the play screen: a scaled 9:16 stage ---- */
+  #fit{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;background:var(--asfalto-suave);overflow:hidden;touch-action:none;color:var(--cal-claro)}
+  canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
   /* #hud and #btnPause are placed from LAYOUT */
   #hud{position:absolute;display:flex;gap:2%;pointer-events:none;font-variant-numeric:tabular-nums}
-  .chip{background:rgba(10,12,18,.72);border:1px solid var(--line);border-radius:8px;
-    padding:.35em .6em;font-size:calc(var(--u)*3.1);line-height:1.25}
+  .chip{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 .3em;
+    background:rgba(36,33,29,.88);border-radius:8px;font-size:max(calc(var(--u)*2.7),13px);line-height:1.15;white-space:nowrap}
   .chip b{font-size:1.25em;font-weight:700}
-  .chip small{display:block;color:var(--muted);font-size:.72em;letter-spacing:.08em;
-    text-transform:uppercase}
-  #hud .chip{flex:1 1 auto;padding:0 .4em;display:flex;flex-direction:column;justify-content:center;
-    align-items:center;font-size:max(calc(var(--u)*2.7),13px);line-height:1.15;white-space:nowrap}
-  #hud .chip small{font-size:max(calc(var(--u)*2),10px);letter-spacing:.02em}
-  #btnReset,#btnPause{pointer-events:auto;min-height:44px;background:rgba(10,12,18,.78);color:var(--ink);
-    border:1px solid var(--line);border-radius:8px;padding:.45em .7em;font-size:max(calc(var(--u)*2.6),11px);
-    font-family:inherit;cursor:pointer;white-space:nowrap}
-  #btnPause{position:absolute;padding:0}
-  #cTime.low{border-color:var(--bad)} #cTime.low b{color:var(--bad)}
-
-  /* --- start-screen setup panel --- */
-  .setup{width:100%;max-width:34em;display:flex;flex-direction:column;gap:.5em;
-    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;
-    padding:.7em .8em;margin:.2em 0}
-  .row{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;justify-content:center}
-  .row .lbl{font-size:calc(var(--u)*2.6);color:var(--muted);min-width:5.5em;text-align:left}
-  .opt{background:rgba(18,21,30,.9);color:var(--ink);border:1px solid var(--line);
-    border-radius:8px;padding:.45em .9em;font-size:calc(var(--u)*2.7);font-family:inherit;cursor:pointer}
-  .opt.sel{background:#1d2a1f;border-color:var(--good);color:var(--good)}
-
-  /* Centred cluster, not edge-to-edge. `space-between` pinned laneL against the
-     left wall — the worst target for a one-handed thumb, and close enough to the
-     bezel for a palm to brush it. Centring pulls each outer pad ~24px inward on a
-     390px stage. The pads are the BACKUP for lane changes (swipe works anywhere on
-     the road and needs no reach), so being visible matters more than being close. */
-  #pedals{position:absolute;left:0;right:0;bottom:13.5%;display:flex;
-    justify-content:center;gap:1.5%;padding:0 2.5%;pointer-events:none}
-  .ped{pointer-events:auto;width:24%;aspect-ratio:1/.62;border-radius:12px;
-    font-weight:700;font-size:max(calc(var(--u)*3.1),12px);line-height:1;
-    font-family:inherit;letter-spacing:.08em;min-height:44px;
-    border:1px solid var(--line);cursor:pointer;color:var(--ink)}
-  .ped.lane{width:15%;font-size:calc(var(--u)*4);background:rgba(24,28,40,.9)}
-  .ped.gas{background:rgba(28,54,36,.86);border-color:#2f6b45}
-  .ped.brake{background:rgba(56,26,28,.86);border-color:#7d3a3c}
-  .ped.held{filter:brightness(1.7)}
-
-  #actions{position:absolute;left:0;right:0;bottom:0;padding:0 2% 2.4%;
-    display:flex;gap:1.6%;justify-content:center}
-  .abtn{flex:1 1 0;max-width:19%;aspect-ratio:1/.82;background:rgba(18,21,30,.9);
-    border:1px solid var(--line);border-radius:10px;color:var(--muted);
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    gap:.2em;font-size:max(calc(var(--u)*2.5),10px);font-family:inherit;cursor:pointer;
-    padding:0;min-height:44px}
-  .abtn .ico{font-size:calc(var(--u)*4.4);line-height:1}
-  .abtn.on{background:#1d2a1f;color:var(--good);border-color:var(--good)}
-
-  .screen{position:absolute;inset:0;background:var(--panel);display:flex;
-    flex-direction:column;align-items:center;justify-content:flex-start;
-    padding:5% 6%;text-align:center;gap:.5em;overflow-y:auto;touch-action:pan-y;
-    -webkit-overflow-scrolling:touch}
-  .screen.hidden{display:none}
-  .hidden{display:none !important}
-  #eLabel.crashed{color:var(--bad);font-weight:800;letter-spacing:.14em;
-    font-size:max(calc(var(--u)*6.4),22px)}
-  .ver{font-size:max(calc(var(--u)*2.2),9px);color:var(--muted);font-weight:400;
-    letter-spacing:.08em;vertical-align:super;margin-left:.4em;opacity:.75}
-  /* Below a ~362px stage the 44px floors on #pedals and #actions would overlap
-     (0.024W + 44 > 0.135H). Only reachable in landscape on a small phone. */
+  .chip small{font-size:max(calc(var(--u)*1.9),9.5px);color:var(--piedra);text-transform:uppercase}
+  #cTime.low{background:var(--ladrillo)}
+  #btnPause{position:absolute;padding:0;border:0;border-radius:8px;background:rgba(36,33,29,.88);display:grid;place-items:center}
+  #btnPause svg{width:44%;height:44%}
+  /* A centred cluster: pads at the very edge are the worst target for a one-handed thumb. */
+  #pedals{position:absolute;left:0;right:0;bottom:13.5%;display:flex;justify-content:center;gap:1.5%;padding:0 2.5%;pointer-events:none}
+  .ped{pointer-events:auto;width:24%;aspect-ratio:1/.62;border-radius:12px;min-height:44px;border:0;color:var(--cal-claro);
+    font-weight:700;font-size:max(calc(var(--u)*3.1),13px);line-height:1;letter-spacing:.06em;display:grid;place-items:center;padding:0}
+  .ped.lane{width:15%;background:rgba(36,33,29,.92)} .ped.lane svg{width:42%}
+  .ped.gas{background:var(--verde)} .ped.brake{background:var(--ladrillo)}
+  .ped.held{box-shadow:inset 0 0 0 4px var(--sol)}
+  #actions{position:absolute;left:0;right:0;bottom:0;padding:0 2% 2.4%;display:flex;gap:1.6%;justify-content:center}
+  .abtn{flex:1 1 0;max-width:19%;aspect-ratio:1/.82;min-height:44px;background:rgba(36,33,29,.92);border:0;border-radius:10px;
+    color:var(--cal);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25em;padding:0 2px;
+    font-size:max(calc(var(--u)*2.2),10px);font-weight:600;line-height:1.05;text-align:center}
+  .abtn svg{width:30%;height:auto}
+  .abtn.on{background:var(--sol);color:var(--asfalto)}
+  /* Below a ~362px stage the 44px floors on #pedals and #actions would overlap. */
   #stage.tight #pedals{bottom:24%}
-  #rotateHint,#rotatePause{width:100%;max-width:34em;text-align:left;margin:.3em 0;padding:.6em .8em;
-    border-radius:8px;border:1px solid var(--warn);background:rgba(247,185,85,.10);
-    color:var(--warn);font-size:max(calc(var(--u)*2.7),12px);line-height:1.4}
-  details.more{width:100%;max-width:34em;text-align:left;margin:.15em 0;
-    border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03)}
-  details.more>summary{cursor:pointer;list-style:none;padding:.7em .8em;min-height:44px;
-    display:flex;align-items:center;gap:.5em;font-weight:600;color:var(--accent);
-    font-size:max(calc(var(--u)*2.8),12px)}
-  details.more>summary::-webkit-details-marker{display:none}
-  details.more>summary::after{content:'\25be';margin-left:auto}
-  details.more[open]>summary::after{content:'\25b4'}
-  details.more>.body{padding:0 .8em .8em;display:flex;flex-direction:column;
-    align-items:center;gap:.5em}
-  .screen h1{margin:0;font-size:calc(var(--u)*6)}
-  .screen h2{margin:.2em 0 0;font-size:calc(var(--u)*3.6);color:var(--muted);font-weight:600}
-  .screen p{margin:0;color:var(--muted);font-size:calc(var(--u)*2.9);max-width:36em}
-  .big{font-size:calc(var(--u)*14);font-weight:800;line-height:1}
-  .verdict{font-size:calc(var(--u)*4.6);font-weight:800;letter-spacing:.06em}
-  .verdict.pass{color:var(--good)} .verdict.fail{color:var(--bad)}
-  .btn{margin:.5em 0;background:var(--accent);color:#0b0d12;border:0;border-radius:10px;
-    padding:.7em 1.6em;font-size:calc(var(--u)*3.4);font-weight:700;font-family:inherit;cursor:pointer;
-    position:sticky;bottom:0}
-  table.bd{width:100%;max-width:30em;border-collapse:collapse;font-size:calc(var(--u)*2.9)}
-  table.bd td{padding:.32em .2em;border-bottom:1px solid var(--line);text-align:left;color:var(--muted)}
-  table.bd td:last-child{text-align:right;color:var(--ink)}
-  .keys{display:flex;gap:1.2em;flex-wrap:wrap;justify-content:center;color:var(--muted);
-    font-size:calc(var(--u)*2.7)}
-  #legend{width:100%;max-width:40em;display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:.45em .8em;margin:.2em 0}
-  .lg{display:flex;align-items:center;gap:.55em;text-align:left;
-    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;
-    padding:.4em .5em}
-  .lg canvas{width:34px;height:34px;flex:0 0 34px}
-  .lg .nm{font-size:calc(var(--u)*2.4);font-weight:700;line-height:1.15}
-  .lg .rl{font-size:calc(var(--u)*2.2);color:var(--muted);line-height:1.2}
-  #board{width:100%;max-width:34em;text-align:left;margin:.1em 0}
-  .bdHead{font-size:calc(var(--u)*2.6);font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-    color:var(--accent);margin-bottom:.25em}
-  .bdNote{font-size:calc(var(--u)*2.2);color:var(--muted);margin-bottom:.35em}
-  .bdRow{display:flex;gap:.5em;align-items:baseline;font-size:calc(var(--u)*2.4);
-    padding:.28em .5em;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:.2em}
-  .bdRow.me{background:rgba(122,162,247,.14);border-left:3px solid var(--accent)}
-  .bdRow .nm{flex:1 1 auto;font-family:ui-monospace,monospace;font-size:calc(var(--u)*2.2);
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .bdRow .sc{font-variant-numeric:tabular-nums;font-weight:700}
-  .bdRow .tm{font-variant-numeric:tabular-nums;color:var(--muted);width:4.2em;text-align:right}
-  #eLost{width:100%;max-width:34em;text-align:left;margin:.3em 0}
-  .lostHead{font-size:calc(var(--u)*2.8);font-weight:700;margin:.4em 0 .3em}
-  .lostRow{display:flex;justify-content:space-between;gap:.8em;font-size:calc(var(--u)*2.4);
-    padding:.3em .5em;border-left:3px solid var(--bad);background:rgba(255,95,87,.07);
-    border-radius:0 6px 6px 0;margin-bottom:.25em}
-  .lostRow .ln{font-weight:600;flex:0 0 auto}
-  .lostRow .lw{color:var(--muted);text-align:right}
-  #eTop{width:100%;max-width:34em;text-align:left}
-  .lessonRow{display:flex;flex-direction:column;gap:.15em;padding:.5em .7em;margin-bottom:.35em;border-radius:8px;
-    background:rgba(227,167,44,.1);border-left:4px solid #E3A72C;font-size:max(calc(var(--u)*2.8),14px);line-height:1.3}
-  .lessonRow span{color:var(--muted);font-size:.85em}
-  #eCode{width:100%;max-width:34em;padding:.7em .8em;border-radius:10px;border:2px solid var(--good);
-    background:rgba(67,209,124,.1);font-size:max(calc(var(--u)*2.8),14px);line-height:1.4}
-  #eCodeText{font-size:2.3em;font-weight:800;letter-spacing:.08em;user-select:text;-webkit-user-select:text}
-  #eCodeInfo{font-variant-numeric:tabular-nums} #eCodeNote{color:var(--muted)}
-  .lgcat{grid-column:1/-1;text-align:left;font-size:calc(var(--u)*2.3);letter-spacing:.12em;
-    text-transform:uppercase;color:var(--accent);margin-top:.3em}
+
+  /* ---- full-page screens, outside the stage ---- */
+  .screen,.sheet{position:fixed;inset:0;overflow-y:auto;background:var(--cal);color:var(--asfalto);touch-action:pan-y;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .screen{z-index:5} .sheet{z-index:8}
+  .page{position:relative;max-width:540px;min-height:100%;margin:0 auto;
+    padding:0 calc(20px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
+  h1,h2,h3{font-family:var(--title);margin:0;font-weight:500;letter-spacing:-.01em}
+  p{margin:0}
+  .primary,.second{width:100%;min-height:56px;border:0;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:10px;
+    text-decoration:none;text-align:center;padding:6px 14px}
+  .primary{background:var(--verde);color:var(--cal-claro);font:700 22px var(--title)}
+  .second{background:var(--cal-claro);border:2px solid var(--piedra);font-weight:600;font-size:16px;min-height:50px}
+  .link{background:none;border:0;min-height:44px;padding:0;font-weight:600;font-size:15px;text-decoration:underline;
+    text-decoration-color:var(--ocre);text-decoration-thickness:2px;text-underline-offset:4px;display:inline-flex;align-items:center}
+  button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
+  .brand{display:flex;align-items:center;gap:8px;font:700 15px var(--title)}
+  .brand img{width:15px;height:25px}
+  em{color:var(--verde);display:inline-block}
+  .warn{border:2px solid var(--sol);background:var(--cal-claro);border-radius:12px;padding:10px 14px;font-weight:600;margin-top:12px}
+
+  /* home */
+  .hero{position:relative;height:min(347px,38svh);margin:0 calc(-20px - env(safe-area-inset-right)) 0 calc(-20px - env(safe-area-inset-left));overflow:hidden}
+  .hero>img{width:100%;height:100%;object-fit:cover;display:block}
+  .hero .sign{position:absolute;top:calc(14px + env(safe-area-inset-top));left:14px;width:64px;height:64px;filter:drop-shadow(0 2px 3px rgba(36,33,29,.35))}
+  .iconbtn{width:44px;height:44px;border-radius:12px;border:0;background:rgba(251,248,242,.94);display:grid;place-items:center;padding:0}
+  .hero .iconbtn{position:absolute;top:calc(16px + env(safe-area-inset-top));right:16px}
+  .hero .edge{position:absolute;left:0;right:0;bottom:-1px;height:26px;background:var(--cal);clip-path:polygon(0 60%,18% 35%,40% 62%,63% 30%,82% 55%,100% 38%,100% 100%,0 100%)}
+  .eyebrow{display:flex;align-items:center;gap:8px;font-weight:600;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--asfalto-suave)}
+  .eyebrow img{width:15px;height:25px}
+  #scStart h1{font-weight:700;font-size:clamp(38px,11vw,60px);letter-spacing:-.02em;line-height:1.02;margin-top:8px}
+  .sub{font:500 20px/1.25 var(--title);letter-spacing:-.012em;margin-top:6px;max-width:17ch;color:var(--asfalto-suave)}
+  .pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin-top:14px}
+  .veh{border:2px solid var(--piedra);background:var(--cal-claro);border-radius:16px;padding:9px 6px 7px;min-height:84px;
+    display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:600;font-size:15px}
+  .veh .tick{opacity:0;font-size:11px;color:var(--verde);letter-spacing:.06em;text-transform:uppercase}
+  .veh[aria-pressed=true]{border-color:var(--verde);box-shadow:inset 0 0 0 1px var(--verde)}
+  .veh[aria-pressed=true] .tick{opacity:1}
+  #btnStart{margin-top:12px}
+  .row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
+  .lang{display:flex;border:1.5px solid var(--piedra);border-radius:999px;overflow:hidden}
+  .lang button{border:0;background:transparent;min-height:44px;min-width:48px;padding:0 14px;font-weight:600;font-size:13px;color:var(--asfalto-suave)}
+  .lang button[aria-pressed=true]{background:var(--asfalto);color:var(--cal-claro)}
+  .boardcard{margin-top:16px;width:100%;border:0;text-align:left;background:var(--cal-claro);border-radius:16px;padding:14px 16px;
+    display:flex;justify-content:space-between;align-items:center}
+  .boardcard b{font:500 18px var(--title);display:block} .boardcard small{font-size:12.5px;color:var(--asfalto-suave)}
+  .boardcard .best{text-align:right;font:700 26px/1.1 var(--title);font-variant-numeric:tabular-nums}
+  .boardcard .best small{display:block;font:400 12.5px var(--body)}
+  .foot{margin-top:18px;padding-top:12px;border-top:1px solid var(--piedra);display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--asfalto-suave)}
+  .foot .brand{color:var(--asfalto)} .foot a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+  .ver{font-size:11px;opacity:.75;margin-left:8px;font-family:var(--body);font-weight:400}
+
+  /* sheets: coaching, guide, board */
+  .sheet .page{display:flex;flex-direction:column;gap:14px;padding-top:calc(16px + env(safe-area-inset-top))}
+  .sheettop{display:flex;justify-content:space-between;align-items:center;gap:10px} .sheettop h2{font-size:26px}
+  .coach{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;text-align:center}
+  .coach svg{width:min(250px,64vw);height:auto;margin:0 auto}
+  .coach p{font:500 22px/1.35 var(--title)} .coach small{color:var(--asfalto-suave)}
+  .keys{font-size:13px;color:var(--asfalto-suave);text-align:center}
+  @media (pointer:coarse){.keys{display:none}}
+  .lgcat{font-size:19px;margin-top:14px}
+  .lg{display:flex;align-items:center;gap:12px;background:var(--cal-claro);border-radius:12px;padding:8px 12px;margin-top:8px}
+  .lg canvas{width:44px;height:44px;flex:0 0 44px} .lg b{display:block;font-size:15px} .lg span{font-size:13.5px;color:var(--asfalto-suave);line-height:1.3;display:block}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tabs button{min-height:46px;border-radius:12px;border:2px solid var(--piedra);background:transparent;font-weight:600}
+  .tabs button[aria-selected=true]{background:var(--asfalto);border-color:var(--asfalto);color:var(--cal-claro)}
+  #boardList{background:var(--cal-claro);border-radius:14px;padding:22px 16px;text-align:center;color:var(--asfalto-suave)}
+
+  /* pause */
+  #scPause .page{display:flex;flex-direction:column;justify-content:center;gap:12px}
+  #scPause h1{font-size:40px;text-align:center;font-weight:700;margin-bottom:6px}
+  #scPause .brand{justify-content:center;margin-top:18px;font-size:19px} #scPause .brand img{width:30px;height:50px}
+
+  /* end */
+  #scEnd .page{padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:0;display:flex;flex-direction:column;gap:14px}
+  .result{text-align:center}
+  .result .plate{width:29px;height:48px;display:block;margin:0 auto 6px}
+  #eScore{font:700 76px/1 var(--title);font-variant-numeric:tabular-nums}
+  #eVerdict{font-weight:700;font-size:20px;letter-spacing:.08em} #eVerdict.pass{color:var(--verde)} #eVerdict.fail{color:var(--ladrillo)}
+  #eReason{margin-top:4px;font-size:16px} #eSub{font-size:13.5px;color:var(--asfalto-suave);margin-top:4px}
+  .card{background:var(--cal-claro);border-radius:16px;padding:14px 16px}
+  .card h3{font-size:20px}
+  #eCode{border:2px solid var(--verde);text-align:center;display:grid;gap:6px}
+  #eCodeText{font:700 40px/1.1 var(--title);letter-spacing:.06em;user-select:text;-webkit-user-select:text}
+  #eCodeInfo{font-variant-numeric:tabular-nums;font-size:14px} #eCodeNote{font-size:14px;color:var(--asfalto-suave)}
+  #eCode .primary{margin-top:6px;font-size:19px}
+  .lessonRow{border-left:4px solid var(--sol);padding:4px 0 4px 12px;margin-top:10px} .lessonRow b{display:block;font-weight:600}
+  .lessonRow span{font-size:13.5px;color:var(--asfalto-suave)}
+  .lostRow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--piedra);font-size:14px}
+  .card h3 + .lostRow{margin-top:8px} .lostRow + h3{margin-top:12px}
+  .lostRow .ln{font-weight:600;flex:0 1 auto;min-width:40%} .lostRow .ln.short{min-width:0} .lostRow .lw{color:var(--asfalto-suave);text-align:right}
+  .field{display:grid;gap:5px;font-weight:600;font-size:14px} .field small{font-weight:400;color:var(--asfalto-suave);font-size:13px}
+  .field input{min-height:48px;padding:8px 14px;border:2px solid var(--piedra);border-radius:12px;background:var(--cal-claro);font-size:18px;width:100%;
+    user-select:text;-webkit-user-select:text}
+  .note{font-size:13.5px;color:var(--asfalto-suave);text-align:center;user-select:text;-webkit-user-select:text} .note:empty{display:none}
+  .zap{text-align:center;display:grid;gap:8px;justify-items:center}
+  .zap .qr{width:176px;height:176px;border-radius:8px;display:block}
+  .zap code{font:600 16px var(--body);user-select:all;-webkit-user-select:all}
+  .stick{position:sticky;bottom:0;margin:4px -20px 0;padding:10px 20px calc(12px + env(safe-area-inset-bottom));background:var(--cal);box-shadow:0 -1px 0 var(--piedra)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <g id="i-left"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g id="i-right"><path d="M9 4 L17 12 L9 20" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g id="i-indL"><path d="M3 12 L11 5 V9.5 H21 V14.5 H11 V19 Z" fill="currentColor"/></g>
+  <g id="i-indR"><path d="M21 12 L13 5 V9.5 H3 V14.5 H13 V19 Z" fill="currentColor"/></g>
+  <g id="i-lights"><path d="M10 5 C16 5 20 8 20 12 C20 16 16 19 10 19 Z" fill="currentColor"/><path d="M2 7 H7 M2 12 H7 M2 17 H7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></g>
+  <g id="i-wipers"><path d="M2 12 C6 5 18 5 22 12 L18 19 H6 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 19 L6.5 10.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></g>
+  <g id="i-pause"><path d="M8 5 V19 M16 5 V19" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/></g>
+  <g id="i-play"><path d="M6 3 L20 12 L6 21 Z" fill="currentColor"/></g>
+  <g id="i-sound" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a9 9 0 0 1 0 12"/></g>
+  <g id="i-muted" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></g>
+  <g id="i-close"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></g>
+</defs></svg>
+
 <div id="fit"><div id="stage">
   <canvas id="cv"></canvas>
 
   <div id="hud">
-    <div class="chip"><small>Speed</small><b id="hSpeed">0</b></div>
+    <div class="chip"><small data-t="hud.speed"></small><b id="hSpeed">0</b></div>
     <div class="chip" id="cTime"><b id="hTime">7:00</b><small><span id="hCue">0</span>/50</small></div>
-    <div class="chip"><small>Score</small><b id="hScore">—</b></div>
+    <div class="chip"><small data-t="hud.score"></small><b id="hScore">—</b></div>
   </div>
-  <button id="btnPause" aria-label="Pause">❚❚</button>
+  <button id="btnPause" data-t-label="hud.pause"><svg viewBox="0 0 24 24"><use href="#i-pause"/></svg></button>
 
   <div id="actions">
-    <button class="abtn" data-act="indL"><span class="ico">◀</span>Sig L</button>
-    <button class="abtn" data-act="indR"><span class="ico">▶</span>Sig R</button>
-    <button class="abtn" data-act="lights"><span class="ico">☀</span>Lights</button>
-    <button class="abtn" data-act="wipers"><span class="ico">≋</span>Wipers</button>
+    <button class="abtn" data-act="indL"><svg viewBox="0 0 24 24"><use href="#i-indL"/></svg><span data-t="ctl.indL"></span></button>
+    <button class="abtn" data-act="indR"><svg viewBox="0 0 24 24"><use href="#i-indR"/></svg><span data-t="ctl.indR"></span></button>
+    <button class="abtn" data-act="lights"><svg viewBox="0 0 24 24"><use href="#i-lights"/></svg><span data-t="ctl.lights"></span></button>
+    <button class="abtn" data-act="wipers"><svg viewBox="0 0 24 24"><use href="#i-wipers"/></svg><span data-t="ctl.wipers"></span></button>
   </div>
 
   <div id="pedals">
-    <button class="ped lane" id="laneL">◀</button>
-    <button class="ped brake" id="pedBrake">BRAKE</button>
-    <button class="ped gas"   id="pedGas">GAS</button>
-    <button class="ped lane" id="laneR">▶</button>
-  </div>
-
-  <div class="screen" id="scStart">
-    <h1>Road Sense<span class="ver" id="verTag"></span></h1>
-    <h2>A driving lesson you can fail. 50 cues, one point each.</h2>
-    <div id="rotateHint" class="hidden">↻ <b>Turn your phone upright.</b> The road is taller than it is wide — sideways you get about a third of the screen and the pedals crowd the controls.</div>
-    <div class="setup">
-      <div class="row">
-        <span class="lbl">Vehicle</span>
-        <button class="opt sel" data-veh="car">🚗 Car</button>
-        <button class="opt" data-veh="moto">🏍 Motorcycle</button>
-      </div>
-    </div>
-
-    <button class="btn" id="btnStart">Start the lesson</button>
-    <p style="font-size:calc(var(--u)*2.8)"><b>Signal</b> first, then <b>swipe left or right</b> on the road
-       to change lane. Hold <b>BRAKE</b>. Tap <b>GAS</b> once to drive — tap again to coast.</p>
-
-    <details class="more"><summary>What you're marked on</summary><div class="body">
-      <p>This is a teaching tool first. You are scored the way an examiner would score you:
-         on reading signs, anticipating hazards, and holding a safe speed. Crashing ends the
-         lesson.</p>
-      <p style="font-size:calc(var(--u)*2.6)">Open road is <b>80 km/h</b>. Zones are shaded
-         stretches — get under the posted limit and <b>hold it to the far end</b>. The required
-         speed is printed on the sign, on the road, and on the banner while you're in the zone.
-         At a stop line, come to a <b>complete stop inside the box</b>.</p>
-      <div id="legend"></div>
-    </div></details>
-
-    <details class="more"><summary>Keyboard controls</summary><div class="body">
-      <div class="keys">
-        <span><b>↑</b> throttle</span><span><b>↓</b> brake</span><span><b>← →</b> lane</span>
-        <span><b>A</b> signal L</span><span><b>D</b> signal R</span>
-        <span><b>W</b> lights</span><span><b>S</b> wipers</span>
-        <span><b>1–4</b> same, in order</span>
-        <span><b>Esc</b> pause</span>
-      </div>
-    </div></details>
-
-    <details class="more"><summary>Your best run</summary><div class="body">
-      <div id="board"></div>
-    </div></details>
-
-  </div>
-
-  <div class="screen hidden" id="scPause">
-    <h1>Paused</h1>
-    <p id="rotatePause" class="hidden">↻ <b>Gira tu teléfono para seguir jugando</b></p><p>Nothing expired while you were away.</p>
-    <button class="btn" id="btnResume">Resume</button>
-    <button class="opt" id="btnReset">↺ Start the run over</button>
-  </div>
-
-  <div class="screen hidden" id="scEnd">
-    <h2 id="eLabel">Driving score</h2>
-    <div class="big" id="eScore">—</div>
-    <p id="eSub"></p>
-    <div class="verdict" id="eVerdict"></div>
-    <p id="eReason"></p>
-    <div id="eCode" class="hidden">
-      <b>Ganaste 10% de descuento en el curso en línea</b>
-      <div id="eCodeText"></div>
-      <div id="eCodeInfo"></div>
-      <div id="eCodeNote"></div>
-    </div>
-    <div id="eTop"></div>
-    <table class="bd"><tbody id="eBreak"></tbody></table>
-    <div id="eLost"></div>
-    <div id="eBoard"></div>
-    <button class="btn" id="btnAgain">Drive again</button>
+    <button class="ped lane" id="laneL" data-t-label="ctl.left"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+    <button class="ped brake" id="pedBrake" data-t="ctl.brake"></button>
+    <button class="ped gas"   id="pedGas" data-t="ctl.gas"></button>
+    <button class="ped lane" id="laneR" data-t-label="ctl.right"><svg viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
   </div>
 </div></div>
+
+<main class="screen" id="scStart"><div class="page">
+  <div class="hero">
+    <img src="assets/home-road.svg" alt="" data-t-alt="home.art">
+    <canvas class="sign" id="homeSign" width="128" height="128"></canvas>
+    <button class="iconbtn" data-mute><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-sound"/></svg></button>
+    <div class="edge"></div>
+  </div>
+  <div class="eyebrow"><img src="assets/brand/km-cero-placa-minima-verde.svg" alt=""><span data-t="home.eyebrow"></span></div>
+  <h1>Road Sense</h1>
+  <p class="sub" data-t="home.subtitle"></p>
+  <div id="rotateHint" class="warn hidden" data-t="rotate"></div>
+  <div class="pick" role="group" data-t-label="home.vehicle">
+    <button class="veh" data-veh="car" aria-pressed="true">
+      <svg width="64" height="36" viewBox="0 0 64 36"><rect x="4" y="12" width="56" height="16" rx="6" fill="#2E6A4C"/><path d="M16 12 L22 4 H42 L49 12 Z" fill="#2E6A4C"/><path d="M21 11 L25 6 H31 V11 Z M34 11 V6 H40 L44 11 Z" fill="#FBF8F2"/><circle cx="18" cy="28" r="6" fill="#24211D"/><circle cx="46" cy="28" r="6" fill="#24211D"/><circle cx="18" cy="28" r="2.4" fill="#DDD3C2"/><circle cx="46" cy="28" r="2.4" fill="#DDD3C2"/></svg>
+      <span data-t="home.car"></span><span class="tick">✓ <span data-t="home.chosen"></span></span></button>
+    <button class="veh" data-veh="moto" aria-pressed="false">
+      <svg width="64" height="36" viewBox="0 0 64 36"><circle cx="14" cy="26" r="8" fill="none" stroke="#24211D" stroke-width="4"/><circle cx="50" cy="26" r="8" fill="none" stroke="#24211D" stroke-width="4"/><path d="M14 26 L26 14 H38 L50 26" fill="none" stroke="#C56A1F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 10 H38 V16 H26 Z" fill="#C56A1F"/><path d="M39 14 L45 4 H52" fill="none" stroke="#24211D" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-t="home.moto"></span><span class="tick">✓ <span data-t="home.chosen"></span></span></button>
+  </div>
+  <button class="primary" id="btnStart"><span data-t="home.play"></span><svg width="18" height="18" viewBox="0 0 24 24"><use href="#i-play"/></svg></button>
+  <div class="row">
+    <div class="lang" role="group" data-t-label="home.lang"><button data-lang="es" lang="es">ES</button><button data-lang="en" lang="en">EN</button></div>
+    <button class="link" id="btnHow" data-t="home.how"></button>
+  </div>
+  <button class="boardcard" id="btnBoard">
+    <span><b data-t="board.title"></b><small><span data-t="board.open"></span> ›</small></span>
+    <span class="best"><span id="homeBest">—</span><small data-t="home.best"></small></span>
+  </button>
+  <div class="foot"><span class="brand"><img src="assets/brand/km-cero-placa-minima-verde.svg" alt="">Km Cero<span class="ver" id="verTag"></span></span>
+    <a href="https://kmcero.lat" target="_blank" rel="noopener">kmcero.lat</a></div>
+</div></main>
+
+<section class="screen hidden" id="scPause" role="dialog" aria-labelledby="pTitle"><div class="page">
+  <h1 id="pTitle" data-t="pause.title"></h1>
+  <div id="rotatePause" class="warn hidden" data-t="rotate"></div>
+  <button class="primary" id="btnResume" data-t="pause.continue"></button>
+  <button class="second" data-mute><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-sound"/></svg><span></span></button>
+  <button class="second" id="btnHome" data-t="pause.home"></button>
+  <div class="brand"><img src="assets/brand/km-cero-placa-verde.svg" alt="">Km Cero</div>
+</div></section>
+
+<section class="screen hidden" id="scEnd"><div class="page">
+  <div class="result">
+    <img class="plate" src="assets/brand/km-cero-placa-verde.svg" alt="Km Cero">
+    <div id="eScore">—</div>
+    <div id="eVerdict"></div>
+    <p id="eReason"></p>
+    <p id="eSub"></p>
+  </div>
+  <div id="eCode" class="card hidden">
+    <b data-t="end.codeTitle"></b>
+    <div id="eCodeText"></div>
+    <div id="eCodeInfo"></div>
+    <div id="eCodeNote"></div>
+    <a class="primary" id="eWa" target="_blank" rel="noopener" data-t="end.wa"></a>
+  </div>
+  <div id="eTop" class="card hidden"></div>
+  <div id="eLost" class="card hidden"></div>
+  <div id="eShare" class="hidden" style="display:grid;gap:10px">
+    <label class="field"><span data-t="end.nick"></span><input id="eNick" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false"><small data-t="end.nickNote"></small></label>
+    <button class="second" id="btnShare" data-t="end.share"></button>
+    <p class="note" id="eShareNote" role="status"></p>
+  </div>
+  <a class="second" href="https://kmcero.lat" target="_blank" rel="noopener" data-t="end.learn"></a>
+  <div class="card zap">
+    <h3 data-t="end.zap"></h3>
+    <a id="lnQr" href="lightning:welbs41@blink.sv" aria-label="Lightning: welbs41@blink.sv"><svg class="qr" viewBox="0 0 33 33" shape-rendering="crispEdges"><rect width="33" height="33" fill="#FFFFFF"/><path fill="#24211D" d="M4,4h7v1h-7zM14,4h1v1h-1zM16,4h1v1h-1zM19,4h2v1h-2zM22,4h7v1h-7zM4,5h1v1h-1zM10,5h1v1h-1zM14,5h3v1h-3zM19,5h2v1h-2zM22,5h1v1h-1zM28,5h1v1h-1zM4,6h1v1h-1zM6,6h3v1h-3zM10,6h1v1h-1zM12,6h1v1h-1zM14,6h3v1h-3zM19,6h1v1h-1zM22,6h1v1h-1zM24,6h3v1h-3zM28,6h1v1h-1zM4,7h1v1h-1zM6,7h3v1h-3zM10,7h1v1h-1zM12,7h2v1h-2zM17,7h4v1h-4zM22,7h1v1h-1zM24,7h3v1h-3zM28,7h1v1h-1zM4,8h1v1h-1zM6,8h3v1h-3zM10,8h1v1h-1zM12,8h2v1h-2zM22,8h1v1h-1zM24,8h3v1h-3zM28,8h1v1h-1zM4,9h1v1h-1zM10,9h1v1h-1zM12,9h1v1h-1zM14,9h2v1h-2zM17,9h1v1h-1zM19,9h1v1h-1zM22,9h1v1h-1zM28,9h1v1h-1zM4,10h7v1h-7zM12,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM18,10h1v1h-1zM20,10h1v1h-1zM22,10h7v1h-7zM12,11h2v1h-2zM16,11h1v1h-1zM19,11h2v1h-2zM4,12h1v1h-1zM6,12h5v1h-5zM13,12h2v1h-2zM16,12h5v1h-5zM22,12h5v1h-5zM4,13h2v1h-2zM7,13h1v1h-1zM11,13h1v1h-1zM13,13h1v1h-1zM16,13h2v1h-2zM21,13h1v1h-1zM4,14h3v1h-3zM8,14h1v1h-1zM10,14h1v1h-1zM12,14h1v1h-1zM18,14h3v1h-3zM23,14h2v1h-2zM26,14h3v1h-3zM4,15h1v1h-1zM13,15h3v1h-3zM23,15h1v1h-1zM27,15h2v1h-2zM5,16h1v1h-1zM7,16h2v1h-2zM10,16h1v1h-1zM13,16h1v1h-1zM16,16h7v1h-7zM24,16h3v1h-3zM4,17h1v1h-1zM9,17h1v1h-1zM11,17h2v1h-2zM14,17h1v1h-1zM16,17h2v1h-2zM20,17h2v1h-2zM23,17h1v1h-1zM25,17h2v1h-2zM4,18h1v1h-1zM6,18h2v1h-2zM10,18h1v1h-1zM12,18h1v1h-1zM14,18h1v1h-1zM16,18h1v1h-1zM19,18h1v1h-1zM21,18h2v1h-2zM24,18h2v1h-2zM27,18h2v1h-2zM4,19h1v1h-1zM7,19h3v1h-3zM13,19h1v1h-1zM15,19h1v1h-1zM18,19h1v1h-1zM21,19h1v1h-1zM23,19h2v1h-2zM28,19h1v1h-1zM4,20h1v1h-1zM6,20h1v1h-1zM8,20h1v1h-1zM10,20h1v1h-1zM13,20h1v1h-1zM17,20h8v1h-8zM26,20h2v1h-2zM12,21h1v1h-1zM15,21h1v1h-1zM17,21h1v1h-1zM19,21h2v1h-2zM24,21h1v1h-1zM4,22h7v1h-7zM17,22h2v1h-2zM20,22h1v1h-1zM22,22h1v1h-1zM24,22h2v1h-2zM27,22h2v1h-2zM4,23h1v1h-1zM10,23h1v1h-1zM12,23h5v1h-5zM20,23h1v1h-1zM24,23h1v1h-1zM4,24h1v1h-1zM6,24h3v1h-3zM10,24h1v1h-1zM12,24h2v1h-2zM17,24h10v1h-10zM4,25h1v1h-1zM6,25h3v1h-3zM10,25h1v1h-1zM12,25h4v1h-4zM17,25h1v1h-1zM19,25h1v1h-1zM21,25h2v1h-2zM24,25h1v1h-1zM26,25h3v1h-3zM4,26h1v1h-1zM6,26h3v1h-3zM10,26h1v1h-1zM12,26h1v1h-1zM14,26h1v1h-1zM16,26h2v1h-2zM20,26h1v1h-1zM23,26h1v1h-1zM25,26h2v1h-2zM28,26h1v1h-1zM4,27h1v1h-1zM10,27h1v1h-1zM13,27h1v1h-1zM15,27h1v1h-1zM18,27h6v1h-6zM28,27h1v1h-1zM4,28h7v1h-7zM12,28h6v1h-6zM21,28h2v1h-2zM24,28h5v1h-5z"/></svg></a>
+    <code id="lnAddress">welbs41@blink.sv</code>
+    <button class="second" id="btnCopy" data-t="end.copy"></button>
+    <p class="note" id="eCopyNote" role="status"></p>
+    <a class="link" href="https://pay.blink.sv/welbs41" target="_blank" rel="noopener" data-t="end.payAny"></a>
+  </div>
+  <div class="stick"><button class="primary" id="btnAgain" data-t="end.again"></button></div>
+</div></section>
+
+<section class="sheet hidden" id="shCoach" role="dialog" aria-labelledby="cTitle"><div class="page">
+  <div class="sheettop"><h2 id="cTitle" data-t="home.how"></h2><button class="iconbtn" data-close data-t-label="ui.close"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
+  <div class="coach"><svg id="cArt" viewBox="0 0 250 170"></svg><p id="cText"></p><small id="cStep"></small></div>
+  <p class="keys" data-t="coach.keys"></p>
+  <button class="primary" id="btnCoach"></button>
+  <button class="link" id="btnGuide" style="align-self:center" data-t="guide.title"></button>
+</div></section>
+
+<section class="sheet hidden" id="shGuide" role="dialog" aria-labelledby="gTitle"><div class="page">
+  <div class="sheettop"><h2 id="gTitle" data-t="guide.title"></h2><button class="iconbtn" data-close data-t-label="ui.close"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
+  <div id="legend"></div>
+</div></section>
+
+<section class="sheet hidden" id="shBoard" role="dialog" aria-labelledby="bTitle"><div class="page">
+  <div class="sheettop"><h2 id="bTitle" data-t="board.title"></h2><button class="iconbtn" data-close data-t-label="ui.close"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
+  <div class="tabs" role="tablist"><button role="tab" data-tab="month" aria-selected="true" data-t="board.month"></button><button role="tab" data-tab="all" aria-selected="false" data-t="board.all"></button></div>
+  <div id="boardList"></div>
+</div></section>
 
 <script>
 "use strict";
@@ -269,8 +316,11 @@
 /* Bump this with every build that ships. It is the number Norman quotes when he
    says what he is playing, so it must never lag the file. */
 const VERSION = 'v2.0-dev';
-/* Lightning address for the optional tip. The end screen shows it from WP5 on. */
+/* Lightning address for the optional tip. The QR on the end screen is a finished picture of
+   "lightning:" + this address: if it changes, the QR must be made again (a test reads it). */
 const ZAP_ADDRESS = 'welbs41@blink.sv';
+const WHATSAPP = '50433751548';
+const GAME_URL = 'https://kmcero.lat/juego';       // what people share: it survives moving the game
 
 /* --- 1. CONFIG ------------------------------------------------------- */
 const CONFIG = {
@@ -336,13 +386,256 @@ const CONFIG = {
 
 const PLAYER_SCREEN_Y = CONFIG.H * 0.62;    // player sits nearer the middle now
 
+/* --- every text the player reads, [Spanish, English] --------------------
+ * Spanish is Honduran, speaks in "tú" and says manejar, never conducir, except in the
+ * locked subtitle. {n} and friends are filled in by t(). *stars* become the green
+ * italic. Texts painted on road signs are part of the sign and are not here. */
+const TEXT = {
+  'home.eyebrow':   ['Un juego de Km Cero', 'A Km Cero game'],
+  'home.subtitle':  ['Aprende a conducir, *jugando.*', 'Learn to drive, *by playing.*'],
+  'home.play':      ['Jugar', 'Play'],
+  'home.car':       ['Carro', 'Car'],
+  'home.moto':      ['Moto', 'Motorcycle'],
+  'home.chosen':    ['Elegido', 'Chosen'],
+  'home.vehicle':   ['Vehículo', 'Vehicle'],
+  'home.lang':      ['Idioma', 'Language'],
+  'home.how':       ['¿Cómo se juega?', 'How to play'],
+  'home.best':      ['Tu mejor', 'Your best'],
+  'home.art':       ['Una calle de Roatán vista desde arriba', 'A street in Roatán seen from above'],
+  'board.title':    ['Tabla del mes', "This month's board"],
+  'board.open':     ['Ver los mejores puntajes', 'See the best scores'],
+  'board.month':    ['Este mes', 'This month'],
+  'board.all':      ['Todo el tiempo', 'All time'],
+  'board.down':     ['Tabla no disponible', 'Leaderboard unavailable'],
+  'ui.close':       ['Cerrar', 'Close'],
+  'ui.mute':        ['Silenciar', 'Mute'],
+  'ui.unmute':      ['Activar sonido', 'Sound on'],
+
+  'coach.1':        ['Toca GAS para avanzar, otra vez para soltar. Mantén FRENO para frenar.', 'Tap GAS to go, tap again to let go. Hold BRAKE to brake.'],
+  'coach.2':        ['Desliza o usa las flechas para cambiar de carril. Pon la direccional primero.', 'Swipe or use the arrows to change lane. Signal first.'],
+  'coach.3':        ['El carril peatonal es para peatones. El carril central, solo para rodear un obstáculo.', 'The pedestrian lane is for pedestrians. The centre lane is only for getting round an obstacle.'],
+  'coach.step':     ['{n} de 3', '{n} of 3'],
+  'coach.next':     ['Siguiente', 'Next'],
+  'coach.start':    ['Empezar', 'Start'],
+  'coach.done':     ['Listo', 'Done'],
+  'coach.keys':     ['Con teclado: ↑ gas · ↓ freno · ← → carril · A y D direccionales · W luces · S limpiaparabrisas · Esc pausa', 'Keyboard: ↑ gas · ↓ brake · ← → lane · A and D indicators · W lights · S wipers · Esc pause'],
+  'guide.title':    ['Señales y peligros', 'Signs and hazards'],
+  'guide.sign':     ['Señales que debes obedecer', 'Signs you must obey'],
+  'guide.warn':     ['Advertencias', 'Warnings'],
+  'guide.zone':     ['Zonas: mantén el límite hasta el final', 'Zones: hold the limit to the end'],
+  'guide.hazard':   ['Peligros', 'Hazards'],
+
+  'hud.speed':      ['Velocidad', 'Speed'],
+  'hud.score':      ['Puntaje', 'Score'],
+  'hud.pause':      ['Pausa', 'Pause'],
+  'ctl.gas':        ['GAS', 'GAS'],
+  'ctl.brake':      ['FRENO', 'BRAKE'],
+  'ctl.left':       ['Carril izquierdo', 'Lane left'],
+  'ctl.right':      ['Carril derecho', 'Lane right'],
+  'ctl.indL':       ['Izquierda', 'Left'],
+  'ctl.indR':       ['Derecha', 'Right'],
+  'ctl.lights':     ['Luces', 'Lights'],
+  'ctl.wipers':     ['Limpia-parabrisas', 'Wipers'],
+  'pause.title':    ['Pausa', 'Paused'],
+  'pause.continue': ['Continuar', 'Continue'],
+  'pause.home':     ['Salir al inicio', 'Back to home'],
+  'rotate':         ['Gira tu teléfono para seguir jugando', 'Turn your phone upright to keep playing'],
+
+  'road.good':      ['BIEN', 'GOOD'],
+  'road.fast':      ['MUY RÁPIDO — MÁX {n}', 'TOO FAST — MAX {n}'],
+  'road.wipers':    ['LIMPIAPARABRISAS', 'WIPERS ON'],
+  'road.lesson':    ['LECCIÓN {n}', 'LESSON {n}'],
+  'lesson.1':       ['El carril central es para girar o rodear un obstáculo, no para viajar.', 'The centre lane is for turning or getting round an obstacle, not for travelling.'],
+  'lesson.2':       ['El carril peatonal es solo para peatones.', 'The pedestrian lane is for pedestrians only.'],
+  'lesson.3':       ['Mira lejos: anticipa salidas, animales y peatones.', 'Look far ahead: expect side roads, animals and people.'],
+  'lesson.4':       ['Si alguien quiere rebasarte, déjalo pasar.', 'If someone wants to pass, let them go.'],
+
+  'hint.go':        ['Toca GAS para arrancar', 'Tap GAS to move off'],
+  'hint.stopped':   ['Avanza: estás parado en la calle', 'Move off: you are stopped in the road'],
+  'hint.stopOk':    ['Buen alto. Sigue cuando esté libre.', 'Good stop. Go on when it is clear.'],
+  'hint.closing':   ['Te acercas muy rápido: suelta el gas', 'Closing too fast: ease off'],
+  'hint.edge':      ['Te saliste de la calle', 'You left the road'],
+  'hint.edgeLast':  ['Quédate en la calle: una vez más y termina', 'Stay on the road: once more ends the run'],
+  'hint.oncoming':  ['Ese es el carril contrario. Regresa a tu derecha.', 'That is the oncoming lane. Move back to your right.'],
+  'hint.dry':       ['Ya no llueve: limpiaparabrisas apagados', 'The rain has stopped: wipers off'],
+  'off.indL':       ['Direccional izquierda apagada', 'Left indicator off'],
+  'off.indR':       ['Direccional derecha apagada', 'Right indicator off'],
+  'off.lights':     ['Luces apagadas', 'Headlights off'],
+  'off.wipers':     ['Limpiaparabrisas apagados', 'Wipers off'],
+
+  'fault.F1':       ['El carril peatonal es solo para peatones.', 'The pedestrian lane is for pedestrians only.'],
+  'fault.F2':       ['El carril central no es para viajar. Regresa a tu carril.', 'The centre lane is not for travelling. Go back to your lane.'],
+  'fault.F3':       ['Pon la direccional antes de cambiar de carril.', 'Signal before you change lane.'],
+  'fault.F4':       ['Deja que te rebase: mantén tu carril y tu velocidad.', 'Let them pass: keep your lane and your speed.'],
+  'fault.F5':       ['Con lluvia, enciende los limpiaparabrisas y deja más distancia.', 'In the rain, switch the wipers on and leave more distance.'],
+  'fault.F6':       ['De noche, enciende las luces.', 'At night, switch your headlights on.'],
+  'fault.F7':       ['Con lluvia o de noche, no pases de 60.', 'In the rain or at night, stay at 60 or less.'],
+
+  'why.sign':       ['Ibas a más de {n} en la señal', 'You were over {n} at the sign'],
+  'why.stop':       ['No te detuviste por completo dentro de la caja', 'You did not stop completely inside the box'],
+  'why.zone':       ['Pasaste de {n} dentro de la zona', 'You went over {n} inside the zone'],
+  'why.wipers':     ['No encendiste los limpiaparabrisas', 'You did not switch the wipers on'],
+  'why.leftLane':   ['Dejaste tu carril', 'You left your lane'],
+  'why.notSlow':    ['No bajaste a {n}', 'You did not slow to {n}'],
+  'why.hit':        ['Lo tocaste', 'You hit it'],
+  'why.hole':       ['Pasaste el bache a más de 30', 'You went over the pothole above 30'],
+  'why.lane':       ['No saliste del carril a tiempo', 'You did not move out of the lane in time'],
+  'why.reached':    ['Ibas a más de {n} al llegar', 'You were over {n} when you got there'],
+
+  'crash.parked':   ['Chocaste con un carro estacionado', 'You hit a parked car'],
+  'crash.person':   ['Atropellaste a una persona', 'You hit a person'],
+  'crash.child':    ['Atropellaste a un niño', 'You hit a child'],
+  'crash.dog':      ['Atropellaste a un perro', 'You hit a dog'],
+  'crash.turner':   ['Chocaste con un carro que giraba', 'You hit a car that was turning'],
+  'crash.side':     ['Chocaste con un carro que salía de una calle lateral', 'You hit a car coming out of a side road'],
+  'crash.headOn':   ['Chocaste de frente', 'You crashed head-on'],
+  'crash.passing':  ['Chocaste con el carro que te rebasaba', 'You hit the car that was passing you'],
+  'crash.moto':     ['Chocaste con una moto', 'You hit a motorcycle'],
+  'crash.rear':     ['Chocaste con el carro de adelante', 'You hit the car in front'],
+  'over.time':      ['Se acabó el tiempo', 'You ran out of time'],
+  'over.offRoad':   ['Te saliste de la calle', 'You drove off the road'],
+  'over.wrongWay':  ['Manejaste en sentido contrario', 'You drove on the wrong side'],
+  'over.stopped':   ['Te quedaste parado en la calle', 'You stayed stopped in the road'],
+  'over.never':     ['No arrancaste', 'You never moved off'],
+  'over.pedLane':   ['Manejaste en el carril peatonal', 'You drove in the pedestrian lane'],
+
+  'end.passed':     ['APROBADO', 'PASSED'],
+  'end.failed':     ['NO APROBADO', 'NOT PASSED'],
+  'end.crash':      ['CHOQUE', 'CRASHED'],
+  'end.at':         ['{why}, en el punto {n} de 50.', '{why}, at point {n} of 50.'],
+  'end.passNote':   ['Completaste los 50 puntos.', 'You completed all 50 points.'],
+  'end.failNote':   ['Completaste los 50 puntos, pero necesitas {n}% para aprobar.', 'You completed all 50 points, but you need {n}% to pass.'],
+  'end.few':        ['Muy corto para darte un puntaje', 'Too short to give you a score'],
+  'end.points':     ['{p} de {n} bien', '{p} of {n} right'],
+  'end.minus':      ['−{n} por faltas', '−{n} for faults'],
+  'end.run':        ['Partida {run}', 'Run {run}'],
+  'end.codeTitle':  ['Ganaste 10% de descuento en el curso en línea', 'You earned 10% off the online course'],
+  'end.codeInfo':   ['Puntaje {score}% · Fecha {date} · Partida {run}', 'Score {score}% · Date {date} · Run {run}'],
+  'end.codeNote':   ['Envía una captura de esta pantalla junto con tu código.', 'Send a screenshot of this screen with your code.'],
+  'end.codeFail':   ['No se pudo crear tu código en este navegador. Envía una captura de esta pantalla y te ayudamos.', 'Your code could not be created in this browser. Send a screenshot of this screen and we will help you.'],
+  'end.wa':         ['Enviar a WhatsApp', 'Send on WhatsApp'],
+  'end.lesson':     ['Tu lección', 'Your lesson'],
+  'end.lessons':    ['Tus {n} lecciones', 'Your {n} lessons'],
+  'end.perfect':    ['¡Manejo impecable! Sigue así.', 'Flawless driving! Keep it up.'],
+  'end.once':       ['1 vez', 'once'],
+  'end.times':      ['{n} veces', '{n} times'],
+  'end.lost':       ['Lo que perdiste ({n})', 'What you lost ({n})'],
+  'end.faults':     ['Faltas de manejo (−{n})', 'Driving faults (−{n})'],
+  'end.nick':       ['Tu apodo', 'Your nickname'],
+  'end.nickNote':   ['Opcional. Aparece en tu imagen para compartir.', 'Optional. It appears on your picture to share.'],
+  'end.share':      ['Compartir', 'Share'],
+  'end.learn':      ['Conoce nuestros cursos', 'See our courses'],
+  'end.zap':        ['Apoya con Bitcoin (Lightning)', 'Support with Bitcoin (Lightning)'],
+  'end.copy':       ['Copiar dirección', 'Copy address'],
+  'end.copied':     ['Copiado', 'Copied'],
+  'end.copyHand':   ['Mantén presionada la dirección para copiarla', 'Press and hold the address to copy it'],
+  'end.payAny':     ['Pagar desde cualquier billetera', 'Pay from any wallet'],
+  'end.again':      ['Jugar otra vez', 'Play again'],
+  'wa.message':     ['¡Hola Km Cero! Completé Road Sense con {score}% el {date}. Mi código es {code} (partida {run}). Quiero mi 10% de descuento en el curso en línea.', "Hi Km Cero! I finished Road Sense with {score}% on {date}. My code is {code} (run {run}). I'd like my 10% discount on the online course."],
+  'share.text':     ['Saqué {n}% en Road Sense, el juego de manejo de Km Cero. ¿Me ganas?', 'I scored {n}% in Road Sense, the driving game by Km Cero. Can you beat me?'],
+  'share.saved':    ['Guardamos tu imagen y copiamos la dirección del juego.', 'We saved your picture and copied the game address.'],
+  'share.savedOnly':['Guardamos tu imagen. El juego está en {url}', 'We saved your picture. The game is at {url}'],
+  'share.badge':    ['Descuento 10%', '10% off'],
+  'share.play':     ['Juega en {url}', 'Play at {url}'],
+
+  /* cues: name · plate on the road · tip */
+  'cue.stopline':     ['Alto', 'Stop'],
+  'hud.stopline':     ['ALTO', 'STOP'],
+  'tip.stopline':     ['Detente por completo dentro de la caja, antes de la línea.', 'Come to a full stop inside the box, before the line.'],
+  'cue.lim80':        ['Velocidad máxima 80', 'Speed limit 80'],
+  'hud.lim80':        ['MÁX 80', 'MAX 80'],
+  'tip.lim80':        ['Pasa la señal a 80 km/h o menos.', 'Pass the sign at 80 km/h or less.'],
+  'cue.lim60':        ['Velocidad máxima 60', 'Speed limit 60'],
+  'hud.lim60':        ['MÁX 60', 'MAX 60'],
+  'tip.lim60':        ['Baja a 60 km/h o menos antes de la señal.', 'Slow to 60 km/h or less before the sign.'],
+  'cue.lim40':        ['Velocidad máxima 40', 'Speed limit 40'],
+  'hud.lim40':        ['MÁX 40', 'MAX 40'],
+  'tip.lim40':        ['Baja a 40 km/h o menos antes de la señal.', 'Slow to 40 km/h or less before the sign.'],
+  'cue.cyclists':     ['Ciclistas', 'Cyclists'],
+  'hud.cyclists':     ['CICLISTAS 40', 'CYCLISTS 40'],
+  'tip.cyclists':     ['Baja a 40 y pasa abierto: un ciclista puede moverse sin avisar.', 'Slow to 40 and leave room: a cyclist can move without warning.'],
+  'cue.animals':      ['Animales en la vía', 'Animals on the road'],
+  'hud.animals':      ['ANIMALES 40', 'ANIMALS 40'],
+  'tip.animals':      ['Baja a 40: los animales se mueven de forma impredecible.', 'Slow to 40: animals are unpredictable.'],
+  'cue.bump':         ['Túmulo', 'Speed bump'],
+  'hud.bump':         ['TÚMULO 35', 'BUMP 35'],
+  'tip.bump':         ['Baja a 35 o menos antes del túmulo.', 'Slow to 35 or less before the bump.'],
+  'cue.pedX':         ['Paso de peatones', 'Pedestrian crossing'],
+  'hud.pedX':         ['PEATONES 30', 'CROSSING 30'],
+  'tip.pedX':         ['Mantén 30 o menos en todo el paso de peatones.', 'Hold 30 or less right across the crossing.'],
+  'cue.school':       ['Zona escolar', 'School zone'],
+  'hud.school':       ['ESCUELA 30', 'SCHOOL 30'],
+  'tip.school':       ['Zona escolar: velocidad mínima y atención total.', 'School zone: lowest speed, full attention.'],
+  'cue.works':        ['Trabajos en la vía', 'Roadworks'],
+  'hud.works':        ['OBRAS 40', 'ROADWORKS 40'],
+  'tip.works':        ['Mantén 40 o menos hasta que terminen los trabajos.', 'Hold 40 or less until the works end.'],
+  'cue.slippery':     ['Superficie resbalosa', 'Slippery road'],
+  'hud.slippery':     ['RESBALOSO 45', 'SLIPPERY 45'],
+  'tip.slippery':     ['Mantén 45 o menos y no frenes de golpe.', 'Hold 45 or less and do not brake hard.'],
+  'cue.rain':         ['Lluvia', 'Rain'],
+  'hud.rain':         ['LLUVIA 60', 'RAIN 60'],
+  'tip.rain':         ['Con lluvia: limpiaparabrisas encendidos y 60 o menos.', 'In the rain: wipers on and 60 or less.'],
+  'cue.curveL':       ['Curva a la izquierda', 'Left bend'],
+  'hud.curveL':       ['CURVA 50', 'BEND 50'],
+  'tip.curveL':       ['Antes de la curva, baja a 50 y mantenla hasta salir.', 'Slow to 50 before the bend and hold it to the end.'],
+  'cue.curveR':       ['Curva a la derecha', 'Right bend'],
+  'hud.curveR':       ['CURVA 50', 'BEND 50'],
+  'tip.curveR':       ['Antes de la curva, baja a 50 y mantenla hasta salir.', 'Slow to 50 before the bend and hold it to the end.'],
+  'cue.pothole':      ['Bache', 'Pothole'],
+  'hud.pothole':      ['BACHE — RODÉALO O BAJA A 30', 'POTHOLE — GO ROUND OR SLOW TO 30'],
+  'tip.pothole':      ['Baja a 30 antes del bache, o pon la direccional y rodéalo.', 'Slow to 30 before the pothole, or signal and go round it.'],
+  'cue.cones':        ['Carril cerrado', 'Lane closed'],
+  'hud.cones':        ['CONOS — CARRIL CERRADO', 'CONES — LANE CLOSED'],
+  'tip.cones':        ['Pon la direccional, mira atrás y rodéalo por el carril central.', 'Signal, look behind you and go round through the centre lane.'],
+  'cue.stopped':      ['Carro estacionado', 'Parked car'],
+  'hud.stopped':      ['CARRO ESTACIONADO', 'PARKED CAR'],
+  'tip.stopped':      ['Pon la direccional, mira atrás y rodéalo por el carril central.', 'Signal, look behind you and go round through the centre lane.'],
+  'cue.pedestrian':   ['Persona cruzando', 'Person crossing'],
+  'hud.pedestrian':   ['PERSONA — BAJA A 30', 'PERSON — SLOW TO 30'],
+  'tip.pedestrian':   ['Baja a 30 y deja que termine de cruzar.', 'Slow to 30 and let them finish crossing.'],
+  'cue.child':        ['Niño corriendo', 'Child running'],
+  'hud.child':        ['NIÑO — BAJA A 30', 'CHILD — SLOW TO 30'],
+  'tip.child':        ['Frena a 30 apenas veas a un niño cerca de la calle.', 'Brake to 30 as soon as you see a child near the road.'],
+  'cue.dog':          ['Perro en la calle', 'Dog in the road'],
+  'hud.dog':          ['PERRO — BAJA A 30', 'DOG — SLOW TO 30'],
+  'tip.dog':          ['Frena con control. No hagas maniobras bruscas por un animal.', 'Brake with control. Never swerve for an animal.'],
+  'cue.chickens':     ['Gallinas cruzando', 'Chickens crossing'],
+  'hud.chickens':     ['GALLINAS — BAJA A 25', 'CHICKENS — SLOW TO 25'],
+  'tip.chickens':     ['Frena con control. No hagas maniobras bruscas por un animal.', 'Brake with control. Never swerve for an animal.'],
+  'cue.pedLaneStep':  ['Peatón sale al carril', 'Pedestrian steps out'],
+  'hud.pedLaneStep':  ['PEATÓN — BAJA A 30', 'PEDESTRIAN — SLOW TO 30'],
+  'tip.pedLaneStep':  ['Los peatones pueden salir sin avisar. Baja la velocidad cerca de ellos.', 'People can step out without warning. Slow down near them.'],
+  'cue.centreTurner': ['Carro girando', 'Car turning'],
+  'hud.centreTurner': ['CARRO GIRANDO — BAJA A 35', 'CAR TURNING — SLOW TO 35'],
+  'tip.centreTurner': ['Un carro en el carril central puede cruzar frente a ti. Prepárate para frenar.', 'A car in the centre lane can cross in front of you. Be ready to brake.'],
+  'cue.sideRoad':     ['Carro en salida lateral', 'Car at a side road'],
+  'hud.sideRoad':     ['SALIDA LATERAL — BAJA A 35', 'SIDE ROAD — SLOW TO 35'],
+  'tip.sideRoad':     ['Mira las salidas laterales. No asumas que te vieron.', 'Watch the side roads. Never assume they have seen you.'],
+  'cue.reckless':     ['Conductor imprudente', 'Reckless driver'],
+  'tip.reckless':     ['Ante un conductor imprudente, cede espacio y baja a 50. No compitas.', 'With a reckless driver, give way and slow to 50. Do not compete.']
+};
+const I18N = { es: {}, en: {} };
+for (const [key, [es, en]] of Object.entries(TEXT)) { I18N.es[key] = es; I18N.en[key] = en; }
+
+/* Storage can be blocked (private mode, frames): the game must work without it. */
+function recall(key){ try { return localStorage.getItem('roadsense.' + key); } catch (e) { return null; } }
+function remember(key, value){ try { localStorage.setItem('roadsense.' + key, value); } catch (e) { /* not kept */ } }
+
+let LANG = recall('lang') === 'en' ? 'en' : 'es';
+function t(key, values = {}){
+  const text = I18N[LANG][key] ?? I18N.es[key];
+  if (text === undefined) { console.warn('missing text: ' + key); return key; }
+  return text.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
+}
+
 /* --- 2. CUE LIBRARY --------------------------------------------------
  * kind: 'sign' | 'zone' | 'hazard' | 'stop' | 'reckless'
  * openDist: how far ahead the cue is announced. Braking distance from 80 plus one
  *           full second to react, rounded up (change order WP3 §3.2).
  * ok(g):    is the driver doing the right thing at the moment it is judged?
  * half:     comes up half as often as the others.
- * label and tip are what the player reads; rule is the English text for WP5.
+ * Its name, its plate on the road and its tip are texts: cue.<id>, hud.<id>, tip.<id>.
+ * crash:    what the end screen says if you hit it (also a text).
  *
  * Hazards that move: the actor sets off when the car's front is `from` px away.
  * Those distances and speeds are set so that a driver at 80 who takes a whole second
@@ -353,167 +646,115 @@ const inCentre = g => g.player.slot === 1;
 const CUE_LIBRARY = [
   /* ---- signs you must obey ----------------------------------------- */
   { id:'stopline', cat:'sign', kind:'stop', face:'octagon', openDist:1150,
-    label:'Alto', hud:'ALTO',
-    rule:'Come to a full stop inside the marked box before the line.',
-    tip:'Detente por completo dentro de la caja, antes de la línea.',
     ok:under(CONFIG.stopSpeed) },
 
   { id:'lim80', half:true, limit:80, cat:'sign', kind:'sign', face:'speed', pict:'80', openDist:720,
-    label:'Velocidad máxima 80', hud:'MÁX 80',
-    rule:'Be at 80 km/h or less.', tip:'Pasa la señal a 80 km/h o menos.', ok:under(80) },
+    ok:under(80) },
 
   { id:'lim60', half:true, limit:60, cat:'sign', kind:'sign', face:'speed', pict:'60', openDist:800,
-    label:'Velocidad máxima 60', hud:'MÁX 60',
-    rule:'Be at 60 km/h or less.', tip:'Baja a 60 km/h o menos antes de la señal.', ok:under(60) },
+    ok:under(60) },
 
   { id:'lim40', half:true, limit:40, cat:'sign', kind:'sign', face:'speed', pict:'40', openDist:1000,
-    label:'Velocidad máxima 40', hud:'MÁX 40',
-    rule:'Be at 40 km/h or less.', tip:'Baja a 40 km/h o menos antes de la señal.', ok:under(40) },
+    ok:under(40) },
 
   /* ---- warnings ---------------------------------------------------- */
   { id:'cyclists', limit:40, cat:'warn', kind:'sign', face:'diamond', pict:'cycle', openDist:1000,
-    label:'Ciclistas', hud:'CICLISTAS 40',
-    rule:'Slow to 40 km/h or less and leave room.',
-    tip:'Baja a 40 y pasa abierto: un ciclista puede moverse sin avisar.', ok:under(40) },
+    ok:under(40) },
 
   { id:'animals', limit:40, cat:'warn', kind:'sign', face:'diamond', pict:'cow', openDist:1000,
-    label:'Animales en la vía', hud:'ANIMALES 40',
-    rule:'Slow to 40 km/h or less.',
-    tip:'Baja a 40: los animales se mueven de forma impredecible.', ok:under(40) },
+    ok:under(40) },
 
   { id:'bump', limit:35, cat:'warn', kind:'sign', face:'diamond', pict:'bump', openDist:1050,
-    label:'Túmulo', hud:'TÚMULO 35',
-    rule:'Slow to 35 km/h or less before the bump.',
-    tip:'Baja a 35 o menos antes del túmulo.', ok:under(35) },
+    ok:under(35) },
 
   /* ---- zones: a marked BAND of road, limit held from end to end ----- */
   { id:'pedX', cat:'zone', kind:'zone', face:'diamond', pict:'person', openDist:1080,
     zone:{ len:360, limit:30, style:'crossing' },
-    label:'Paso de peatones', hud:'PEATONES 30',
-    rule:'Hold 30 km/h or less right across the crossing.',
-    tip:'Mantén 30 o menos en todo el paso de peatones.', ok:under(30) },
+    ok:under(30) },
 
   { id:'school', cat:'zone', kind:'zone', face:'diamond', pict:'children', openDist:1080,
     zone:{ len:740, limit:30, style:'school' },
-    label:'Zona escolar', hud:'ESCUELA 30',
-    rule:'Hold 30 km/h or less for the whole zone.',
-    tip:'Zona escolar: velocidad mínima y atención total.', ok:under(30) },
+    ok:under(30) },
 
   { id:'works', cat:'zone', kind:'zone', face:'orange', pict:'worker', openDist:1000,
     zone:{ len:630, limit:40, style:'works' },
-    label:'Trabajos en la vía', hud:'OBRAS 40',
-    rule:'Hold 40 km/h or less through the works.',
-    tip:'Mantén 40 o menos hasta que terminen los trabajos.', ok:under(40) },
+    ok:under(40) },
 
   { id:'slippery', cat:'zone', kind:'zone', face:'diamond', pict:'skid', openDist:950,
     zone:{ len:530, limit:45, style:'slippery' },
-    label:'Superficie resbalosa', hud:'RESBALOSO 45',
-    rule:'Hold 45 km/h or less until the surface improves.',
-    tip:'Mantén 45 o menos y no frenes de golpe.', ok:under(45) },
+    ok:under(45) },
 
   // Rain is a stretch of weather you drive through, not a single sign. Wipers on
   // AND a wet-road speed, held from one end to the other.
   { id:'rain', cat:'zone', kind:'zone', face:'blue', pict:'rain', act:'wipers', openDist:800,
-    zone:{ len:1050, limit:60, style:'rain', extra:'LIMPIAPARABRISAS' },
-    label:'Lluvia', hud:'LLUVIA 60',
-    rule:'Wipers ON and 60 km/h or less for the whole wet stretch.',
-    tip:'Con lluvia: limpiaparabrisas encendidos y 60 o menos.',
+    zone:{ len:1050, limit:60, style:'rain' },
     ok:g => g.controls.wipers && g.player.speed <= 60 },
 
   // The bend itself starts at the sign. bend: -1 left, 1 right.
   { id:'curveL', cat:'zone', kind:'zone', face:'diamond', pict:'curveL', openDist:900, bend:-1,
     zone:{ len:0, limit:50, style:'curve' },
-    label:'Curva a la izquierda', hud:'CURVA 50',
-    rule:'Slow to 50 km/h or less before the bend and hold it to the end.',
-    tip:'Antes de la curva, baja a 50 y mantenla hasta salir.', ok:under(50) },
+    ok:under(50) },
 
   { id:'curveR', cat:'zone', kind:'zone', face:'diamond', pict:'curveR', openDist:900, bend:1,
     zone:{ len:0, limit:50, style:'curve' },
-    label:'Curva a la derecha', hud:'CURVA 50',
-    rule:'Slow to 50 km/h or less before the bend and hold it to the end.',
-    tip:'Antes de la curva, baja a 50 y mantenla hasta salir.', ok:under(50) },
+    ok:under(50) },
 
   /* ---- hazards that block your lane --------------------------------- */
   // Judged at the hole: go round it, or roll over it gently.
   { id:'pothole', cat:'hazard', kind:'hazard', pict:'pothole', openDist:1080, blocks:true,
-    label:'Bache', hud:'BACHE — RODÉALO O BAJA A 30',
-    rule:'Go round it through the centre lane, or roll over it at 30 km/h or less.',
-    tip:'Baja a 30 antes del bache, o pon la direccional y rodéalo.',
     ok:g => inCentre(g) || (g.player.slot === 0 && g.player.speed <= 30) },
 
   // The lane is closed for `len` px. Judged at the first cone; touching a later one
   // takes the point back.
   { id:'cones', cat:'hazard', kind:'hazard', pict:'cones', openDist:900, blocks:true, len:300,
-    label:'Carril cerrado', hud:'CONOS — CARRIL CERRADO',
-    rule:'The lane is closed. Signal and go round through the centre lane.',
-    tip:'Pon la direccional, mira atrás y rodéalo por el carril central.', ok:inCentre },
+    ok:inCentre },
 
   // Fatal at speed, survivable if you were creeping — you'd have stopped behind
   // it in real life.
   { id:'stopped', cat:'hazard', kind:'hazard', pict:'parked', openDist:900, blocks:true,
-    crash:'Hit a stopped vehicle', crashUnless:under(15),
-    label:'Carro estacionado', hud:'CARRO ESTACIONADO',
-    rule:'Signal and go round through the centre lane.',
-    tip:'Pon la direccional, mira atrás y rodéalo por el carril central.', ok:inCentre },
+    crash:'crash.parked', crashUnless:under(15),
+    ok:inCentre },
 
   /* ---- hazards that move -------------------------------------------- */
   { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'person', openDist:1080, slow:30, from:500,
-    crash:'Hit a pedestrian', crashUnless:under(30),
-    label:'Persona cruzando', hud:'PERSONA — BAJA A 30',
-    rule:'Slow to 30 km/h or less and let them finish crossing.',
-    tip:'Baja a 30 y deja que termine de cruzar.', ok:under(30) },
+    crash:'crash.person', crashUnless:under(30),
+    ok:under(30) },
 
   { id:'child', cat:'hazard', kind:'hazard', pict:'child', openDist:1080, slow:30, from:480,
-    crash:'Hit a child in the road', crashUnless:under(30),
-    label:'Niño corriendo', hud:'NIÑO — BAJA A 30',
-    rule:'Brake to 30 km/h or less the moment you see them.',
-    tip:'Frena a 30 apenas veas a un niño cerca de la calle.', ok:under(30) },
+    crash:'crash.child', crashUnless:under(30),
+    ok:under(30) },
 
   { id:'dog', cat:'hazard', kind:'hazard', pict:'dog', openDist:1080, slow:30, from:500,
-    crash:'Hit a dog', crashUnless:under(30),
-    label:'Perro en la calle', hud:'PERRO — BAJA A 30',
-    rule:'Brake with control to 30 km/h or less. Never swerve for an animal.',
-    tip:'Frena con control. No hagas maniobras bruscas por un animal.', ok:under(30) },
+    crash:'crash.dog', crashUnless:under(30),
+    ok:under(30) },
 
   { id:'chickens', cat:'hazard', kind:'hazard', pict:'hen', openDist:1100, slow:25, from:700,
-    label:'Gallinas cruzando', hud:'GALLINAS — BAJA A 25',
-    rule:'Brake with control to 25 km/h or less and let them cross.',
-    tip:'Frena con control. No hagas maniobras bruscas por un animal.', ok:under(25) },
+    ok:under(25) },
 
   { id:'pedLaneStep', cat:'hazard', kind:'hazard', pict:'stepout', openDist:1080, slow:30, from:620,
-    crash:'Hit a pedestrian', crashUnless:under(30),
-    label:'Peatón sale al carril', hud:'PEATÓN — BAJA A 30',
-    rule:'People can step out without warning. Slow to 30 km/h or less.',
-    tip:'Los peatones pueden salir sin avisar. Baja la velocidad cerca de ellos.', ok:under(30) },
+    crash:'crash.person', crashUnless:under(30),
+    ok:under(30) },
 
   { id:'centreTurner', cat:'hazard', kind:'hazard', pict:'turner', openDist:1050, slow:35, from:700, road:true,
-    crash:'Hit a car turning across the road',
-    label:'Carro girando', hud:'CARRO GIRANDO — BAJA A 35',
-    rule:'A car waiting in the centre lane can turn across you. Slow to 35 km/h or less.',
-    tip:'Un carro en el carril central puede cruzar frente a ti. Prepárate para frenar.', ok:under(35) },
+    crash:'crash.turner',
+    ok:under(35) },
 
   { id:'sideRoad', cat:'hazard', kind:'hazard', pict:'nosing', openDist:1050, slow:35, from:900, road:true,
-    crash:'Hit a car coming out of a side road',
-    label:'Carro en salida lateral', hud:'SALIDA LATERAL — BAJA A 35',
-    rule:'Watch the side roads. Never assume they have seen you. Slow to 35 km/h or less.',
-    tip:'Mira las salidas laterales. No asumas que te vieron.', ok:under(35) },
+    crash:'crash.side',
+    ok:under(35) },
 
   /* ---- one reckless driver per run; never drawn from the bag --------- */
   { id:'reckless', cat:'hazard', kind:'reckless', pict:'reckless', openDist:900, slow:50, len:1300, once:true,
-    label:'Conductor imprudente', hud:'',
-    rule:'Keep your lane and slow to 50 km/h or less. Do not compete.',
-    tip:'Ante un conductor imprudente, cede espacio y baja a 50. No compitas.',
     ok:g => g.player.slot === 0 && g.player.speed <= 50 }
 ];
 const BAG_CUES = CUE_LIBRARY.filter(d => !d.once);
 const RECKLESS = CUE_LIBRARY.find(d => d.once);
-const CAT_LABEL = { sign:'Signs', warn:'Warnings', zone:'Zones', hazard:'Hazards' };
-const LESSONS = [                            // after cues 10, 20, 30 and 40
-  'El carril central es para girar o rodear un obstáculo, no para viajar.',
-  'El carril peatonal es solo para peatones.',
-  'Mira lejos: anticipa salidas, animales y peatones.',
-  'Si alguien quiere rebasarte, déjalo pasar.'
-];
+for (const d of CUE_LIBRARY) Object.defineProperties(d, {       // always in the language chosen now
+  label: { get: () => t('cue.' + d.id) },
+  hud:   { get: () => d.once ? '' : t('hud.' + d.id) },
+  tip:   { get: () => t('tip.' + d.id) }
+});
+const LESSONS = 4;                           // lesson.1 to lesson.4, after cues 10, 20, 30 and 40
 
 /* --- 3. ROAD MODEL ---------------------------------------------------
  * One fixed cross-section, counted in slots from the right, like Roatán's road:
@@ -599,7 +840,6 @@ function newState(){
     sideRoads: [], nextSide: { R: rand([900, 2200]), L: rand([900, 2200]) },
     cues: [], traffic: [], effects: [],
     cueIndex: 0, completed: 0, judged: 0, points: 0,      // completed: announced; judged: scored
-    byCat: { sign:{p:0,n:0}, warn:{p:0,n:0}, zone:{p:0,n:0}, hazard:{p:0,n:0} },
     lastCueId: null, bag: [],
     nextCueY: 1500, nextTrafficY: 1400, nextOncomingY: 2000,
     walkers: [], nextWalkerY: rand([700, 1300]),
@@ -627,8 +867,10 @@ addEventListener('keydown', e => {
   const map = { 'a':'indL', 'd':'indR', 'w':'lights', 's':'wipers',
                 '1':'indL', '2':'indR', '3':'lights', '4':'wipers' };
   if (map[k.toLowerCase()]) { press(map[k.toLowerCase()]); e.preventDefault(); }
-  if ((k === 'Enter' || k === ' ') && (G.phase === 'start' || G.phase === 'over')) {
-    restart(); e.preventDefault();
+  // Enter or Space starts a run from anywhere, unless a button or link has the focus
+  if ((k === 'Enter' || k === ' ') && !e.target.closest('button, a') && !document.querySelector('.sheet:not(.hidden)')) {
+    if (G.phase === 'start') { startRun(); e.preventDefault(); }
+    if (G.phase === 'over' && !G.crashed) { restart(); e.preventDefault(); }
   }
   if (k === 'Escape' && G.phase === 'running') pause();
 });
@@ -734,10 +976,10 @@ function changeLane(dir){
     if (G.t - p.lastOffRoadAt > CONFIG.offRoadWindow) p.offRoadTries = 0;
     p.lastOffRoadAt = G.t;
     p.offRoadTries++;
-    if (p.offRoadTries >= CONFIG.offRoadLimit) return endRun('Drove off the road');
+    if (p.offRoadTries >= CONFIG.offRoadLimit) return endRun('over.offRoad');
     if (p.offRoadTries === CONFIG.offRoadLimit - 1)
-      flash('Stay on the road — once more ends the run', '#ff5f57');
-    else fault(target < SLOT_MIN ? 'Left the tarmac' : 'Off the far side of the road');
+      flash(t('hint.edgeLast'), '#ff5f57');
+    else fault(t('hint.edge'));
     return;
   }
 
@@ -748,13 +990,13 @@ function changeLane(dir){
 
   // between your lane and the centre lane, both ways, you signal first
   if (p.slotFrom + target === 1 && !signalled) scoredFault('F3');
-  if (target === 2) fault('Crossed into oncoming traffic');
+  if (target === 2) fault(t('hint.oncoming'));
   if (target === 1 && !centreReason()
       && G.traffic.some(v => v.kind === 'overtaker' && !v.back && Math.abs(v.worldY - p.worldY) <= 300))
     scoredFault('F4');
   if (target === -1) {
     p.pedEntries = p.pedEntries.filter(t => G.t - t < 5).concat(G.t);
-    if (p.pedEntries.length >= 3) endRun('Manejaste en el carril peatonal');
+    if (p.pedEntries.length >= 3) endRun('over.pedLane');
   }
 }
 const LANE_CHANGE_SEC = 0.2;
@@ -855,8 +1097,8 @@ function spawnCue(){
   G.cueIndex = n;
   G.cues.push(cue);
   G.nextCueY = cue.endY + CONFIG.cueGap + Math.random() * CONFIG.cueGapJitter;
-  if (n % 10 === 0 && n / 10 <= LESSONS.length)
-    G.lessons.push({ n, text: LESSONS[n / 10 - 1], start: cue.endY, end: cue.endY + CONFIG.lessonGap, shownAt: null, over: false });
+  if (n % 10 === 0 && n / 10 <= LESSONS)
+    G.lessons.push({ n, start: cue.endY, end: cue.endY + CONFIG.lessonGap, shownAt: null, over: false });
 }
 
 /* --- lesson cards: after cues 10, 20, 30 and 40, on clear road ---------- */
@@ -1135,13 +1377,12 @@ function update(dt){
     const limit = p.moved ? CONFIG.stallLimit : CONFIG.startLimit;
     p.stalled += dt;
     if (p.stalled > limit * 0.5 && !G.flash)
-      hint(p.moved ? 'Move off — you are stopped in a live lane'
-                    : 'Press GAS to move off', '#f7b955');
-    if (p.stalled > limit) return endRun(p.moved ? 'Stopped in the road' : 'Never moved off');
+      hint(t(p.moved ? 'hint.stopped' : 'hint.go'), '#f7b955');
+    if (p.stalled > limit) return endRun(p.moved ? 'over.stopped' : 'over.never');
   } else p.stalled = 0;
 
   /* the clock — running out of time is a failure in its own right */
-  if (G.t >= CONFIG.timeLimit) return finish('Ran out of time');
+  if (G.t >= CONFIG.timeLimit) return finish('over.time');
 
   extendRoad();
   while (G.cues.length < 5 && G.cueIndex < CONFIG.totalCues) spawnCue();
@@ -1168,7 +1409,7 @@ function update(dt){
       if (p.worldY >= cue.boxStart && p.worldY <= cue.boxEnd &&
           p.speed <= CONFIG.stopSpeed && !cue.stoppedInBox) {
         cue.stoppedInBox = true;
-        flash('Buen alto. Sigue cuando esté libre.', '#43d17c');
+        flash(t('hint.stopOk'), '#43d17c');
       }
       if (p.worldY > cue.boxEnd && !cue.scored) scoreCue(cue);
     } else if (d.zone) {
@@ -1203,7 +1444,7 @@ function update(dt){
     const closeRate = p.speed - v.speed;
     if (closeRate > 4 && (!closing || gapY < closing.gap)) closing = { gap: gapY, rate: closeRate };
   }
-  if (closing) hint('Closing too fast — ease off', '#f7b955');
+  if (closing) hint(t('hint.closing'), '#f7b955');
 
   checkCollisions();
 
@@ -1214,7 +1455,7 @@ function update(dt){
   const inRain = G.cues.some(c => c.state === 'inzone' && c.def.zone.style === 'rain');
   if (!inRain && rainWas > 0 && G.env.rain === 0 && G.controls.wipers) {
     G.controls.wipers = false;
-    hint('Out of the rain — wipers off', '#7aa2f7');
+    hint(t('hint.dry'), '#7aa2f7');
   }
 
   /* Nothing stays switched on for more than CONFIG.controlMaxOn seconds. A real
@@ -1223,14 +1464,12 @@ function update(dt){
      section-based cancels above still fire first when they apply. */
   {
     const c = G.controls;
-    const LABEL = { indL:'Left indicator', indR:'Right indicator',
-                    lights:'Headlights', wipers:'Wipers' };
     for (const k of ['indL','indR','lights','wipers']) {
       if (!c[k] || !c.onAt[k]) continue;
       if (G.t - c.onAt[k] < CONFIG.controlMaxOn) continue;
       if (k === 'wipers' && inRain) continue;               // still raining
       c[k] = false; c.onAt[k] = 0;
-      hint(LABEL[k] + ' off', '#7aa2f7');
+      hint(t('off.' + k), '#7aa2f7');
     }
   }
   G.float = G.float.filter(f => G.t - f.at < 1);
@@ -1251,7 +1490,7 @@ function laneRules(dt){
 
   if (p.slot >= 2) {                                        // wrong side of the road
     p.wrongWay += dt;
-    if (p.wrongWay > 3) return endRun('Wrong-way driving');
+    if (p.wrongWay > 3) return endRun('over.wrongWay');
   } else p.wrongWay = 0;
 
   if (p.slot === -1) scoredFault('F1');
@@ -1301,7 +1540,6 @@ function scoreCue(cue){
   const pts = correct ? CONFIG.pointsPerCue : 0;
   cue.won = correct;
   G.points += pts;
-  const b = G.byCat[d.cat]; b.p += pts; b.n += CONFIG.pointsPerCue;
   G.float.push({ at: G.t, pts, y: PLAYER_SCREEN_Y - 90 });
   if (!correct) loseCue(cue);
   if (d.id === 'pothole' && G.player.slot === 0 && G.player.speed > 30)
@@ -1310,15 +1548,16 @@ function scoreCue(cue){
 }
 function loseCue(cue){
   const d = cue.def, p = G.player;
-  let why = 'still above ' + (d.limit || d.slow) + ' km/h at the sign';
-  if (d.kind === 'stop') why = 'did not come to a full stop inside the box';
-  else if (d.zone) why = cue.offControl ? 'the wipers were not on' : 'exceeded ' + d.zone.limit + ' km/h inside the zone';
-  else if (d.kind === 'reckless') why = p.slot !== 0 ? 'left your lane' : 'did not slow to ' + d.slow + ' km/h';
-  else if (cue.hit || d.id === 'pothole') why = 'drove into it';
-  else if (d.blocks) why = 'did not move out of the lane in time';
-  else if (d.kind === 'hazard') why = 'still above ' + d.slow + ' km/h when you reached them';
+  let why = 'why.sign', n = d.limit || d.slow;
+  if (d.kind === 'stop') why = 'why.stop';
+  else if (d.zone) { why = cue.offControl ? 'why.wipers' : 'why.zone'; n = d.zone.limit; }
+  else if (d.kind === 'reckless') why = p.slot !== 0 ? 'why.leftLane' : 'why.notSlow';
+  else if (cue.hit) why = 'why.hit';
+  else if (d.id === 'pothole') why = 'why.hole';
+  else if (d.blocks) why = 'why.lane';
+  else if (d.kind === 'hazard') why = 'why.reached';
   G.faults++;
-  G.lost.push({ n: cue.n, id: d.id, label: d.label, why, t: G.t });
+  G.lost.push({ n: cue.n, id: d.id, why, limit: n, t: G.t });
   flash(d.tip, '#ff5f57');
 }
 
@@ -1389,19 +1628,19 @@ function checkCollisions(){
   const p = G.player, me = playerBox();
   for (const v of G.traffic) {
     if (touching(me, vehicleBox(v)))
-      return crash(v.dir === -1 ? 'Head-on collision'
-                 : v.kind === 'overtaker' || v.kind === 'reckless' ? 'Hit the car that was passing you'
-                 : v.bike ? 'Hit a motorcycle' : 'Rear-end collision');
+      return crash(v.dir === -1 ? 'crash.headOn'
+                 : v.kind === 'overtaker' || v.kind === 'reckless' ? 'crash.passing'
+                 : v.bike ? 'crash.moto' : 'crash.rear');
   }
   if (G.walkers.some(w => touching(me, walkerBox(w))))
-    return crash('Hit a person on the pedestrian lane');
+    return crash('crash.person');
   for (const cue of G.cues) {
     const d = cue.def;
     if (d.kind !== 'hazard' || cue.hit || !hazardBoxes(cue).some(b => touching(me, b))) continue;
     cue.hit = true;
     const fatal = d.crash && !(d.crashUnless && d.crashUnless(ctxFor(cue)));
     if (cue.won) {                                     // already passed, then touched: the point goes back
-      cue.won = false; G.points--; G.byCat[d.cat].p--;
+      cue.won = false; G.points--;
       G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
       loseCue(cue);
     } else if (fatal && !cue.scored) scoreCue(cue);    // the cue you crashed on is a lost cue
@@ -1416,22 +1655,14 @@ function currentSlotF(){
 }
 
 /* Faults that cost a point each. */
-const FAULT_TIP = {
-  F1: 'El carril peatonal es solo para peatones.',
-  F2: 'El carril central no es para viajar. Regresa a tu carril.',
-  F3: 'Pon la direccional antes de cambiar de carril.',
-  F4: 'Deja que te rebase: mantén tu carril y tu velocidad.',
-  F5: 'Con lluvia, enciende los limpiaparabrisas y deja más distancia.',
-  F6: 'De noche, enciende las luces.',
-  F7: 'Con lluvia o de noche, no pases de 60.'
-};
+const FAULTS = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'];           // fault.F1 … are their tips
 function scoredFault(id){
   const last = G.lastFault[id];
   if (last !== undefined && G.t - last < CONFIG.faultEvery) return;
   G.lastFault[id] = G.t;
   G.scoredFaults.push({ id, t: G.t, n: G.completed });
   G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
-  fault(FAULT_TIP[id]);
+  fault(t('fault.' + id));
 }
 function fault(msg){ G.faults++; flash(msg, '#f7b955'); }
 function flash(text, color){ G.flash = { text, color, until: G.t + 3 }; }      // the tip bar
@@ -1462,7 +1693,7 @@ function rearArrowBox(carX){ const x = Math.max(carX - 100, 4); return [x, 590, 
 let STAGE_W = CONFIG.W;                  // the stage's real width, set by fitStage()
 function cssPx(n){ return n * CONFIG.W / Math.max(STAGE_W, 300); }
 function font(weight, size, minCss = 13){
-  return weight + ' ' + Math.max(size, cssPx(minCss)).toFixed(1) + 'px ui-sans-serif,system-ui,sans-serif';
+  return weight + ' ' + Math.max(size, cssPx(minCss)).toFixed(1) + 'px Archivo,ui-sans-serif,system-ui,sans-serif';
 }
 
 /* Km Cero road-scene colours (change order, WP5 §5.0). */
@@ -1588,7 +1819,20 @@ function drawPosts(){
   });
 }
 
+/* The last picture drawn before contact stays, dimmed, with what happened. */
+function drawCrash(){
+  if (G.frozen) return;
+  G.frozen = true;
+  const W = CONFIG.W, y = CONFIG.H * 0.4;
+  ctx.fillStyle = 'rgba(36,33,29,.6)'; ctx.fillRect(0, 0, W, CONFIG.H);
+  ctx.fillStyle = 'rgba(36,33,29,.95)'; roundRectOn(ctx, 40, y - 70, W - 80, 170, 16); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = SCENE.line;
+  fitText(t('end.crash'), W / 2, y - 22, W - 120, 52);
+  ctx.font = font(600, 24);
+  wrapText(t(G.crashed.reason), W - 130).forEach((line, i) => ctx.fillText(line, W / 2, y + 36 + i * 32));
+}
 function render(){
+  if (G.crashed) return drawCrash();
   const W = CONFIG.W, H = CONFIG.H, p = G.player;
   setCamera();
   ctx.clearRect(0, 0, W, H);
@@ -1719,10 +1963,10 @@ function drawLesson(){
   ctx.fillStyle = 'rgba(36,33,29,.95)'; roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 14); ctx.fill();
   ctx.strokeStyle = SCENE.centre; ctx.lineWidth = 3; ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = SCENE.centre; ctx.font = font(800, 20); ctx.fillText('LECCIÓN ' + l.n / 10, cx, y0 + 28);
+  ctx.fillStyle = SCENE.centre; ctx.font = font(800, 20); ctx.fillText(t('road.lesson', { n: l.n / 10 }), cx, y0 + 28);
   ctx.fillStyle = SCENE.line; ctx.font = font(700, 25);
-  const lines = wrapText(l.text, x1 - x0 - 36);
-  lines.forEach((t, i) => ctx.fillText(t, cx, y0 + 94 + (i - (lines.length - 1) / 2) * 33));
+  const lines = wrapText(t('lesson.' + l.n / 10), x1 - x0 - 36);
+  lines.forEach((line, i) => ctx.fillText(line, cx, y0 + 94 + (i - (lines.length - 1) / 2) * 33));
   ctx.restore();
 }
 
@@ -1734,11 +1978,11 @@ function drawHUDOverlays(){
   if (zc) {
     const z = zc.def.zone, bad = zc.violated || !zc.def.ok(ctxFor(zc));
     const [x0, y0, x1, y1] = LAYOUT.zone;
-    ctx.fillStyle = bad ? 'rgba(120,26,26,.94)' : 'rgba(20,32,52,.94)';
+    ctx.fillStyle = bad ? '#B23A2B' : 'rgba(36,33,29,.94)';
     roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 8); ctx.fill();
-    ctx.fillStyle = bad ? '#ffd9d6' : '#e6ecfb';
-    fitText(G.player.speed > z.limit ? 'MUY RÁPIDO — MÁX ' + z.limit
-            : bad && z.extra ? z.extra : zc.def.hud, (x0 + x1) / 2, (y0 + y1) / 2 + 1, x1 - x0 - 16, 24);
+    ctx.fillStyle = SCENE.line;
+    fitText(G.player.speed > z.limit ? t('road.fast', { n: z.limit })
+            : bad && zc.def.act ? t('road.wipers') : zc.def.hud, (x0 + x1) / 2, (y0 + y1) / 2 + 1, x1 - x0 - 16, 24);
   }
   for (const f of G.float) {
     const k = (G.t - f.at);
@@ -1819,7 +2063,7 @@ function drawBikeBody(hue, isPlayer){
   roundRectOn(ctx, -w * 0.22, -h * 0.22, w * 0.44, w * 0.17, 2); ctx.fill();
 }
 
-function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null } = {}){
+function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null, roof = false } = {}){
   const [w, h] = vehicleSize(bike);
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle);        // always drawn nose-up, then turned
   if (bike) {
@@ -1831,6 +2075,8 @@ function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null } = 
     roundRectOn(ctx, -w/2, -h/2, w, h, 8); ctx.fill();
     ctx.fillStyle = 'rgba(10,14,22,.75)';
     roundRectOn(ctx, -w/2 + 6, -h/2 + 12, w - 12, 18, 4); ctx.fill();
+    // a pale roof, so a hazard stands out at least 3:1 from the dark road
+    if (roof) { ctx.fillStyle = SCENE.line; roundRectOn(ctx, -14, -6, 28, 30, 5); ctx.fill(); }
   }
   if (isPlayer && G.controls.lights) {
     const g = ctx.createLinearGradient(0, -h/2, 0, -h/2 - 160);
@@ -1868,11 +2114,11 @@ function drawStopBox(cue){
     band(x0 + 5, x0 + 8, w, w + 11, edge);
     band(x1 - 8, x1 - 5, w, w + 11, edge);
   }
-  band(x0, x1, cue.boxEnd, cue.boxEnd + 8, '#fff');
+  band(x0, x1, cue.boxEnd, cue.boxEnd + 8, SCENE.line);
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  fitText(done ? 'BIEN' : 'ALTO', slotCenterX(0, (cue.boxStart + cue.boxEnd) / 2), (y0 + y1) / 2, x1 - x0 - 16, 20);
+  fitText(done ? t('road.good') : 'ALTO', slotCenterX(0, (cue.boxStart + cue.boxEnd) / 2), (y0 + y1) / 2, x1 - x0 - 16, 20);
   ctx.restore();
 }
 
@@ -1935,7 +2181,7 @@ function drawCone(x, y){
   ctx.fillStyle = '#f08c2e';
   ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 8, y + 7);
   ctx.lineTo(x - 8, y + 7); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillRect(x - 5, y - 2, 10, 3);
+  ctx.fillStyle = SCENE.line; ctx.fillRect(x - 5, y - 2, 10, 3);
 }
 
 function drawHazard(cue, y){
@@ -1952,20 +2198,19 @@ function drawHazard(cue, y){
         for (const side of w % 100 ? [-34, 34] : [-12, 30]) drawCone(slotCenterX(0, cue.worldY + w) + side, y - w);
     } else {
       ctx.save(); ctx.translate(x, y); ctx.rotate(roadAngle(cue.worldY));
-      drawVehicle(0, 0, '#C56A1F', 0, false);                          // parked: no lights, pale roof
-      ctx.fillStyle = SCENE.line; roundRectOn(ctx, -14, -6, 28, 30, 5); ctx.fill();
+      drawVehicle(0, 0, '#C56A1F', 0, false, { roof: true });          // parked: no lights
       ctx.restore();
     }
   }
   const x = clamp(ACTORS[d.pict] ? roadX(Math.max(actorParts(cue)[0].x, laneX(1)), cue.worldY) : slotCenterX(0, cue.worldY), 0, CONFIG.W);
-  plate(d.hud, x, y - 66, cue.state === 'open' ? '#ffb0ab' : '#9aa3b8');
+  plate(d.hud, x, y - 66, cue.state === 'open' ? SCENE.line : SCENE.kerb);
 }
 /* A dark name plate that never leaves the canvas. */
 function plate(text, x, y, ink, alpha = 0.92){
   ctx.save();
   ctx.font = font(800, 20); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const w = Math.max(ctx.measureText(text).width + 20, 110), lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4);
-  ctx.fillStyle = 'rgba(8,10,16,' + alpha + ')'; roundRectOn(ctx, lx - w/2, y - 16, w, 32, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(36,33,29,' + alpha + ')'; roundRectOn(ctx, lx - w/2, y - 16, w, 32, 7); ctx.fill();
   ctx.fillStyle = ink; ctx.fillText(text, lx, y);
   ctx.restore();
   return lx;
@@ -1975,7 +2220,7 @@ function drawActor(cue, part, x, y){
   if (kind === 'turner' || kind === 'nosing') {
     const a = part.a + roadAngle(cue.worldY);
     if (cue.tuk) return drawTuk(x, y, cue.hue, a);
-    return drawVehicle(x, y, cue.hue, a, false, { ind: kind === 'turner' ? 'L' : null });
+    return drawVehicle(x, y, cue.hue, a, false, { roof: true, ind: kind === 'turner' ? 'L' : null });
   }
   if (kind === 'person' || kind === 'stepout') return drawPerson(x, y, cue.def.slow && part.still ? 0 : t, kind === 'person' ? '#2E7D8C' : '#B23A2B', 1, SCENE.line);
   if (kind === 'child') return drawPerson(x, y, cue.clock === null ? 0 : t * 1.5, '#E3A72C', 0.72, SCENE.line);
@@ -2027,12 +2272,12 @@ function drawRoadsideSign(cue, y){
   // Plain-language label, deliberately large — a learner reading this at speed is
   // the whole point, so it is sized to be read, not to look tidy.
   const limit = d.limit || (d.zone && d.zone.limit) || null;
-  const lx = plate(d.hud, x, y + s + 40, open ? '#ffffff' : '#9aa3b8', open ? 0.92 : 0.7);
+  const lx = plate(d.hud, x, y + s + 40, open ? SCENE.line : SCENE.kerb, open ? 0.92 : 0.7);
   if (limit === null || d.face === 'speed') return;          // a speed sign already says it
   const by = y + s + 74;                                     // the required speed, impossible to miss
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = open ? '#ffffff' : '#8d96ad'; roundRectOn(ctx, lx - 40, by - 20, 80, 40, 8); ctx.fill();
+  ctx.fillStyle = open ? SCENE.line : SCENE.kerb; roundRectOn(ctx, lx - 40, by - 20, 80, 40, 8); ctx.fill();
   ctx.fillStyle = '#c1272d'; ctx.font = font(900, 30); ctx.fillText(String(limit), lx, by + 1);
   ctx.restore();
 }
@@ -2044,7 +2289,7 @@ const SIGN = { red: '#C8072A', yellow: '#F2C200', orange: '#EE7203', blue: '#1B5
 function drawSignFace(c, def, s){
   const face = def.face, p = def.pict;
   c.save(); c.lineJoin = 'round'; c.lineCap = 'butt'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const type = px => '800 ' + px.toFixed(1) + 'px ui-sans-serif,system-ui,sans-serif';
+  const type = px => '700 ' + px.toFixed(1) + 'px Archivo,ui-sans-serif,system-ui,sans-serif';
   if (face === 'octagon') {
     c.beginPath();
     for (let i = 0; i < 8; i++) c.lineTo(Math.cos(Math.PI/8 + i*Math.PI/4)*s*1.04, Math.sin(Math.PI/8 + i*Math.PI/4)*s*1.04);
@@ -2223,14 +2468,14 @@ function outcome(reason){
    the most frequent first, then whichever happened first. Three at most. */
 function topLessons(){
   const groups = new Map();
-  const add = (label, tip, t) => {
-    const g = groups.get(tip) || { tip, labels: [], count: 0, first: t };
+  const add = (label, tip, at) => {
+    const g = groups.get(tip) || { tip, labels: [], count: 0, first: at };
     if (label && !g.labels.includes(label)) g.labels.push(label);
-    g.count++; g.first = Math.min(g.first, t);
+    g.count++; g.first = Math.min(g.first, at);
     groups.set(tip, g);
   };
-  for (const l of G.lost) add(l.label, CUE_LIBRARY.find(d => d.id === l.id).tip, l.t);
-  for (const f of G.scoredFaults) add(null, FAULT_TIP[f.id], f.t);
+  for (const l of G.lost) add(t('cue.' + l.id), t('tip.' + l.id), l.t);
+  for (const f of G.scoredFaults) add(null, t('fault.' + f.id), f.t);
   return [...groups.values()].sort((a, b) => b.count - a.count || a.first - b.first).slice(0, 3);
 }
 
@@ -2256,15 +2501,17 @@ function newRunId(){
 }
 async function showCode(score){
   const $ = id => document.getElementById(id), run = G.run, date = honduranDate();
-  $('eCodeInfo').textContent = 'Puntaje ' + score + '% · Fecha ' + date + ' · Partida ' + run;
+  $('eCodeInfo').textContent = t('end.codeInfo', { score, date, run });
   $('eCodeText').textContent = '…';
+  $('eWa').href = 'https://wa.me/' + WHATSAPP;
   $('eCode').classList.remove('hidden');
   let code = null;
   try { code = await refCode(score, date, run); } catch (e) { /* no secure context: see the note */ }
   if (G.run !== run) return;                                       // a new run has already started
   $('eCodeText').textContent = code || 'KC-????';
-  $('eCodeNote').textContent = code ? 'Envía una captura de esta pantalla junto con tu código.'
-    : 'No se pudo crear tu código en este navegador. Envía una captura de esta pantalla y te ayudamos.';
+  $('eWa').href = 'https://wa.me/' + WHATSAPP
+    + (code ? '?text=' + encodeURIComponent(t('wa.message', { score, date, code, run })) : '');
+  $('eCodeNote').textContent = t(code ? 'end.codeNote' : 'end.codeFail');
 }
 
 function finish(reason){
@@ -2274,62 +2521,51 @@ function finish(reason){
   const r = outcome(reason), p = r.score;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+
   $('eScore').textContent = enough ? p + '%' : '—';
-  /* A crash is not a low score, it is the end of the lesson. Say so first and
-     say it loudly — the number underneath means nothing until that is clear. */
-  if (G.crashed) {
-    $('eLabel').textContent = 'CHOQUE';
-    $('eLabel').classList.add('crashed');
-  } else {
-    $('eLabel').textContent = enough ? 'Driving score' : 'Not enough cues to score';
-    $('eLabel').classList.remove('crashed');
-  }
-  $('eSub').textContent = G.points + ' of ' + G.judged + ' points'
-    + (G.scoredFaults.length ? ' · −' + G.scoredFaults.length + ' for driving faults' : '')
-    + ' · ' + G.judged + ' of ' + CONFIG.totalCues + ' cues · Partida ' + G.run;
   const v = $('eVerdict');
-  v.textContent = G.crashed ? '' : r.passed ? 'APROBADO' : 'NO APROBADO';
-  v.className = 'verdict ' + (r.passed ? 'pass' : 'fail');
-  $('eReason').textContent = G.crashed
-      ? reason + ' on cue ' + G.completed + '. A crash ends the lesson.'
-    : reason ? reason + ' on cue ' + G.completed + '.'
-    : 'Completed all ' + CONFIG.totalCues + ' cues, ' + (r.passed ? 'at or above ' : 'but below ')
-      + 'the ' + CONFIG.passMark + '% pass mark.';
+  v.textContent = t(G.crashed ? 'end.crash' : r.passed ? 'end.passed' : 'end.failed');
+  v.className = r.passed ? 'pass' : 'fail';
+  $('eReason').textContent = reason ? t('end.at', { why: t(reason), n: Math.max(1, G.completed) })
+    : r.passed ? t('end.passNote') : t('end.failNote', { n: CONFIG.passMark });
+  $('eSub').textContent = [enough ? t('end.points', { p: G.points, n: G.judged }) : t('end.few'),
+    G.scoredFaults.length ? t('end.minus', { n: G.scoredFaults.length }) : '',
+    t('home.' + VEHICLE), t('end.run', { run: G.run })].filter(Boolean).join(' · ');
   $('eCode').classList.add('hidden');
   if (r.discount) showCode(p);
+  $('eShare').classList.toggle('hidden', !enough);
+  $('eShareNote').textContent = $('eCopyNote').textContent = '';
+  SHARE = null;
+  if (enough) prepareShare({ score: p, passed: r.passed, discount: r.discount });
 
   /* The part that actually teaches: what to work on first, then everything that was
      lost and why. A percentage tells a learner nothing they can act on. */
   const top = $('eTop'), list = topLessons();
   top.innerHTML = '';
+  top.classList.toggle('hidden', !list.length && !r.finished);
   if (list.length) {
-    top.appendChild(el('div', 'lostHead', list.length === 1 ? 'Tu lección' : 'Tus ' + list.length + ' lecciones'));
+    top.appendChild(el('h3', '', list.length === 1 ? t('end.lesson') : t('end.lessons', { n: list.length })));
     for (const g of list) {
       const row = el('div', 'lessonRow', '');
       row.appendChild(el('b', '', g.tip));
-      row.appendChild(el('span', '', (g.labels.length ? g.labels.join(' · ') + ' · ' : '') + (g.count === 1 ? '1 vez' : g.count + ' veces')));
+      row.appendChild(el('span', '', (g.labels.length ? g.labels.join(' · ') + ' · ' : '')
+        + (g.count === 1 ? t('end.once') : t('end.times', { n: g.count }))));
       top.appendChild(row);
     }
-  } else if (r.finished) top.appendChild(el('div', 'lostHead', '¡Manejo impecable! Sigue así.'));
+  } else if (r.finished) top.appendChild(el('h3', '', t('end.perfect')));
 
-  const tb = $('eBreak'); tb.innerHTML = '';
-  for (const k of ['sign','warn','zone','hazard']) {
-    const b = G.byCat[k], tr = document.createElement('tr');
-    tr.appendChild(el('td', '', CAT_LABEL[k]));
-    tr.appendChild(el('td', '', b.n ? b.p + '/' + b.n + '  ' + Math.round(b.p / b.n * 100) + '%' : '—'));
-    tb.appendChild(tr);
-  }
   const ml = $('eLost'), rowOf = (left, right) => {
     const row = el('div', 'lostRow', '');
-    row.appendChild(el('span', 'ln', left)); row.appendChild(el('span', 'lw', right)); ml.appendChild(row);
+    row.appendChild(el('span', left.length < 4 ? 'ln short' : 'ln', left)); row.appendChild(el('span', 'lw', right)); ml.appendChild(row);
   };
   ml.innerHTML = '';
-  if (G.lost.length) ml.appendChild(el('div', 'lostHead', 'What you lost (' + G.lost.length + ')'));
-  for (const item of G.lost) rowOf('Cue ' + item.n + ' · ' + item.label, item.why);
-  if (G.scoredFaults.length) ml.appendChild(el('div', 'lostHead', 'Driving faults (−' + G.scoredFaults.length + ')'));
-  for (const id of Object.keys(FAULT_TIP)) {
+  ml.classList.toggle('hidden', !G.lost.length && !G.scoredFaults.length);
+  if (G.lost.length) ml.appendChild(el('h3', '', t('end.lost', { n: G.lost.length })));
+  for (const item of G.lost) rowOf(item.n + ' · ' + t('cue.' + item.id), t(item.why, { n: item.limit }));
+  if (G.scoredFaults.length) ml.appendChild(el('h3', '', t('end.faults', { n: G.scoredFaults.length })));
+  for (const id of FAULTS) {
     const times = G.scoredFaults.filter(f => f.id === id).length;
-    if (times) rowOf('−' + times, FAULT_TIP[id]);
+    if (times) rowOf('−' + times, t('fault.' + id));
   }
 
   /* Record the session. Display only — this stays in the browser. */
@@ -2340,17 +2576,202 @@ function finish(reason){
     finished: r.finished, passed: r.passed,
     ended: reason || 'completed'
   });
-  renderBoard('eBoard', G.sid);
+  showBest();
 
-  show('scEnd');
+  /* A crash holds the last picture before contact for a moment, dimmed, with its name:
+     see drawCrash(). Nothing shows the impact itself. */
+  const run = G;
+  if (G.crashed) setTimeout(() => { if (G === run) show('scEnd'); }, CRASH_HOLD);
+  else show('scEnd');
 }
+const CRASH_HOLD = 1500;                                            // ms [DEFAULT]
 
+/* --- sharing ------------------------------------------------------------
+ * The picture is drawn when the end screen opens, so that on tap navigator.share() can be
+ * called at once: iPhones refuse it after any wait. It never carries the discount code. */
+let SHARE = null;                                   // { result, file }, ready to send
+const PLATE = [                                     // km-cero-placa-verde.svg, outlined: no font needed
+  'M16,21 H19.4 V26.4 L24.2,21 H28.4 L22.3,27.6 L28.8,34 H24.4 L19.4,29.0 V34 H16 Z',
+  'M30.5,34 V21 H34.6 L37.25,28.5 L39.9,21 H44 V34 H40.9 V25.8 L38.4,32.6 H36.1 L33.6,25.8 V34 Z',
+  'M10,42 H50 V45.5 H10 Z',
+  'M30,52 C37.18,52 43,59.61 43,69 C43,78.39 37.18,86 30,86 C22.82,86 17,78.39 17,69 C17,59.61 22.82,52 30,52 Z M30,58 C33.20,58 35.8,62.93 35.8,69 C35.8,75.07 33.20,80 30,80 C26.80,80 24.2,75.07 24.2,69 C24.2,62.93 26.80,58 30,58 Z'
+];
+function drawPlate(c, x, y, w){
+  c.save(); c.translate(x, y); c.scale(w / 60, w / 60);
+  roundRectOn(c, 0, 0, 60, 100, 11); c.fillStyle = '#2E6A4C'; c.fill();
+  c.fillStyle = '#F4EFE6'; for (const d of PLATE) c.fill(new Path2D(d), 'evenodd');
+  c.restore();
+}
+/* A nickname is 2 to 16 letters, digits, spaces, dots, dashes or underscores (WP6 uses the same). */
+function cleanNick(text){
+  const nick = String(text).replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ._-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16).trim();
+  return nick.length >= 2 ? nick : '';
+}
+async function drawShareCard({ score, passed, discount }, nick){
+  if (document.fonts) await Promise.all(['700 48px "Zilla Slab"', '500 48px "Zilla Slab"', 'italic 500 48px "Zilla Slab"', '600 40px Archivo', '700 40px Archivo']
+    .map(f => document.fonts.load(f))).catch(() => {});
+  const W = 1080, H = 1350, canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d'), M = 84;
+  const write = (text, x, y, f, color, maxW = W - 2 * M) => {
+    c.font = f; c.fillStyle = color;
+    const w = c.measureText(text).width;
+    if (w > maxW) c.font = f.replace(/(\d+)px/, (m, n) => Math.floor(n * maxW / w) + 'px');
+    c.fillText(text, x, y);
+  };
+  c.fillStyle = '#F4EFE6'; c.fillRect(0, 0, W, H);
+  c.textBaseline = 'alphabetic';
+  drawPlate(c, M, M, 96);
+  write('Km Cero', M + 128, M + 98, '700 58px "Zilla Slab"', '#24211D');
+  write('Road Sense', M, 416, '700 150px "Zilla Slab"', '#24211D');
+  write(nick || t('home.subtitle').replace(/\*/g, ''), M, 494, 'italic 500 58px "Zilla Slab"', '#2E6A4C');
+  write(score + '%', M - 8, 800, '700 330px "Zilla Slab"', '#24211D');
+  let x = M;
+  const badge = (text, fill, ink) => {
+    c.font = '700 40px Archivo'; const w = c.measureText(text).width + 64;
+    roundRectOn(c, x, 904, w, 84, 42); c.fillStyle = fill; c.fill();
+    c.fillStyle = ink; c.fillText(text, x + 32, 960); x += w + 20;
+  };
+  if (passed) badge(t('end.passed'), '#2E6A4C', '#FBF8F2');
+  if (discount) badge(t('share.badge'), '#E3A72C', '#24211D');
+  write([t('home.' + VEHICLE), honduranDate()].join(' · '), M, passed ? 1062 : 962, '600 42px Archivo', '#3E3931');
+  // a stretch of the game's road
+  c.fillStyle = '#3E3931'; c.fillRect(0, 1130, W, 220);
+  c.fillStyle = '#FBF8F2'; c.fillRect(0, 1138, W, 5);
+  c.fillStyle = '#E3A72C'; c.fillRect(0, 1318, W, 7);
+  for (let d = 20; d < W; d += 130) c.fillRect(d, 1300, 74, 7);
+  write(t('share.play', { url: 'kmcero.lat/juego' }), M, 1244, '700 56px Archivo', '#FBF8F2');
+  return canvas;
+}
+async function prepareShare(result){
+  const run = G, nick = cleanNick(document.getElementById('eNick').value);
+  try {
+    const canvas = await drawShareCard(result, nick);
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/png'));
+    if (G === run && blob) SHARE = { result, file: new File([blob], 'road-sense-' + result.score + '.png', { type: 'image/png' }) };
+  } catch (e) { /* no picture: the button then only copies the address */ }
+}
+let nickTimer = 0;
+document.getElementById('eNick').addEventListener('input', () => {
+  clearTimeout(nickTimer);
+  const result = SHARE && SHARE.result;
+  if (result) nickTimer = setTimeout(() => prepareShare(result), 250);
+});
+document.getElementById('btnShare').addEventListener('click', () => {
+  const s = SHARE;
+  const data = s && { files: [s.file], text: t('share.text', { n: s.result.score }), url: GAME_URL };
+  if (s && navigator.share && navigator.canShare && navigator.canShare({ files: data.files }))
+    navigator.share(data).catch(e => { if (e.name !== 'AbortError') saveCard(s); });     // closing the menu is not an error
+  else saveCard(s);
+});
+/* No sharing here (a computer, or a page that frames the game): save the picture instead. */
+async function saveCard(s){
+  if (s) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(s.file); a.download = s.file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  const copied = await copyText(GAME_URL);
+  document.getElementById('eShareNote').textContent = copied ? t('share.saved') : t('share.savedOnly', { url: 'kmcero.lat/juego' });
+}
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* not allowed here: the old way */ }
+  const box = document.createElement('textarea');
+  box.value = text; box.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text';
+  document.body.appendChild(box); box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { /* nor this */ }
+  box.remove();
+  return ok;
+}
+document.getElementById('btnCopy').addEventListener('click', async () => {
+  const ok = await copyText(ZAP_ADDRESS);
+  document.getElementById('eCopyNote').textContent = t(ok ? 'end.copied' : 'end.copyHand');
+});
+
+/* --- screens and sheets ------------------------------------------------ */
+const SCREENS = ['scStart', 'scPause', 'scEnd'], SHEETS = ['shCoach', 'shGuide', 'shBoard'];
 function show(id){
-  ['scStart','scPause','scEnd'].forEach(s =>
-    document.getElementById(s).classList.toggle('hidden', s !== id));
+  for (const s of SCREENS) document.getElementById(s).classList.toggle('hidden', s !== id);
+  document.getElementById(id).scrollTop = 0;
 }
-function hideAll(){ ['scStart','scPause','scEnd'].forEach(s =>
-  document.getElementById(s).classList.add('hidden')); }
+function hideAll(){ for (const s of [...SCREENS, ...SHEETS]) document.getElementById(s).classList.add('hidden'); }
+function openSheet(id){ document.getElementById(id).classList.remove('hidden'); document.getElementById(id).scrollTop = 0; }
+function closeSheets(){ for (const s of SHEETS) document.getElementById(s).classList.add('hidden'); }
+
+/* Puts every text on the page in the chosen language. *Stars* become the green italic. */
+function applyLanguage(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-t]').forEach(e => {
+    e.textContent = '';
+    t(e.dataset.t).split('*').forEach((part, i) => {
+      if (!part) return;
+      const node = i % 2 ? document.createElement('em') : document.createTextNode('');
+      node.textContent = part; e.appendChild(node);
+    });
+  });
+  document.querySelectorAll('[data-t-label]').forEach(e => e.setAttribute('aria-label', t(e.dataset.tLabel)));
+  document.querySelectorAll('[data-t-alt]').forEach(e => { e.alt = t(e.dataset.tAlt); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
+  buildGuide(); showMute(); showBest(); showBoard();
+}
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+  LANG = b.dataset.lang; remember('lang', LANG); applyLanguage();
+}));
+
+/* Sound arrives in WP8; the choice is already kept. */
+let MUTED = recall('muted') === '1';
+function showMute(){
+  document.querySelectorAll('[data-mute]').forEach(b => {
+    const text = t(MUTED ? 'ui.unmute' : 'ui.mute'), words = b.querySelector('span');
+    b.querySelector('use').setAttribute('href', MUTED ? '#i-muted' : '#i-sound');
+    if (words) words.textContent = text; else b.setAttribute('aria-label', text);
+  });
+}
+document.querySelectorAll('[data-mute]').forEach(b => b.addEventListener('click', () => {
+  MUTED = !MUTED; remember('muted', MUTED ? '1' : '0'); showMute();
+}));
+
+/* --- first-run coaching: three cards before the clock starts ------------ */
+const COACH_ART = [
+  '<rect x="24" y="52" width="92" height="66" rx="14" fill="#B23A2B"/><rect x="134" y="52" width="92" height="66" rx="14" fill="#2E6A4C"/><path d="M54 85 H86" stroke="#FBF8F2" stroke-width="9" stroke-linecap="round"/><path d="M180 70 V100 M165 85 L180 69 L195 85" fill="none" stroke="#FBF8F2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<rect x="45" y="0" width="160" height="170" fill="#3E3931"/><path d="M125 4 V170" stroke="#E3A72C" stroke-width="5" stroke-dasharray="20 15"/><rect x="148" y="66" width="34" height="62" rx="8" fill="#FBF8F2"/><rect x="154" y="76" width="22" height="13" rx="3" fill="#24211D"/><rect x="141" y="72" width="7" height="13" fill="#E3A72C"/><path d="M134 46 H82 M98 30 L81 46 L98 62" fill="none" stroke="#E3A72C" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<rect x="6" y="0" width="62" height="170" fill="#3E3931"/><rect x="72" y="0" width="62" height="170" fill="#3E3931"/><rect x="138" y="0" width="62" height="170" fill="#3E3931"/><path d="M70 0 V170 M136 0 V170" stroke="#E3A72C" stroke-width="4"/><rect x="202" y="0" width="42" height="170" fill="#A8916A"/><g fill="#24211D" stroke="#24211D" stroke-width="4" stroke-linecap="round"><circle cx="223" cy="62" r="7"/><path d="M223 74 V92 M223 92 L215 108 M223 92 L231 108 M213 82 H233"/></g><rect x="152" y="30" width="34" height="58" rx="8" fill="#C56A1F"/><rect x="152" y="112" width="34" height="58" rx="8" fill="#FBF8F2"/><path d="M160 106 C104 96 104 34 152 18" fill="none" stroke="#E3A72C" stroke-width="6" stroke-linecap="round" stroke-dasharray="12 10"/>'
+];
+const coach = { card: 0, thenPlay: false, seen: false };
+function showCoach(card){
+  const $ = id => document.getElementById(id), last = card === COACH_ART.length - 1;
+  coach.card = card;
+  $('cArt').innerHTML = COACH_ART[card];
+  $('cText').textContent = t('coach.' + (card + 1));
+  $('cStep').textContent = t('coach.step', { n: card + 1 });
+  $('btnCoach').textContent = t(!last ? 'coach.next' : coach.thenPlay ? 'coach.start' : 'coach.done');
+  $('btnGuide').classList.toggle('hidden', coach.thenPlay);
+}
+function openCoach(thenPlay){ coach.thenPlay = thenPlay; showCoach(0); openSheet('shCoach'); }
+function startRun(){ if (recall('coached') === '1' || coach.seen) restart(); else openCoach(true); }
+document.getElementById('btnCoach').addEventListener('click', () => {
+  if (coach.card < COACH_ART.length - 1) return showCoach(coach.card + 1);
+  coach.seen = true; remember('coached', '1');       // seen: for this visit, if it cannot be stored
+  closeSheets();
+  if (coach.thenPlay) restart();
+});
+document.getElementById('btnHow').addEventListener('click', () => openCoach(false));
+document.getElementById('btnGuide').addEventListener('click', () => openSheet('shGuide'));
+document.getElementById('btnBoard').addEventListener('click', () => openSheet('shBoard'));
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+
+/* --- the score board: your own best here; the public one comes in WP6 --- */
+function showBest(){
+  const best = ownBest();
+  document.getElementById('homeBest').textContent = best ? best.pct + '%' : '—';
+}
+let BOARD_TAB = 'month';
+function showBoard(){
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === BOARD_TAB));
+  document.getElementById('boardList').textContent = t('board.down');
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { BOARD_TAB = b.dataset.tab; showBoard(); }));
 
 function restart(){
   G = newState();
@@ -2363,19 +2784,18 @@ function restart(){
   hideAll(); syncButtons();
   if (sideways()) pause();
 }
+function goHome(){ G = newState(); hideAll(); show('scStart'); }
 function pause(){ if (G.phase === 'running') { G.phase = 'paused';
   releaseGas(); releaseBrake();          // never resume with a silent throttle on
   show('scPause'); } }
 function resume(){ if (G.phase === 'paused' && !sideways()) { G.phase = 'running';
   lastFrame = typeof performance !== 'undefined' ? performance.now() : 0; hideAll(); } }
 
-document.getElementById('btnStart').addEventListener('click', restart);
+document.getElementById('btnStart').addEventListener('click', startRun);
 document.getElementById('btnAgain').addEventListener('click', restart);
 document.getElementById('btnResume').addEventListener('click', resume);
-document.getElementById('btnReset').addEventListener('click', restart);
-document.getElementById('btnPause').addEventListener('click', () => {
-  if (G.phase === 'running') pause(); else if (G.phase === 'paused') resume();
-});
+document.getElementById('btnHome').addEventListener('click', goHome);
+document.getElementById('btnPause').addEventListener('click', pause);
 /* Backgrounding the tab should always pause. A bare `blur` should not when we
    are framed: inside the arcade iframe focus leaves for reasons the player did
    not cause — parent chrome, the mobile toolbar sliding in — and each one throws
@@ -2426,33 +2846,29 @@ addEventListener('resize', () => {
 });
 addEventListener('orientationchange', fitStage);
 
-function buildLegend(){
+function buildGuide(){
   const host = document.getElementById('legend');
   host.innerHTML = '';
-  for (const [cat, title] of [['sign','Signs you must obey'], ['warn','Warnings'],
-                              ['zone','Zones — hold the limit throughout'],
-                              ['hazard','Hazards']]) {
-    const h = document.createElement('div');
-    h.className = 'lgcat'; h.textContent = title; host.appendChild(h);
+  for (const cat of ['sign', 'warn', 'zone', 'hazard']) {
+    const h = document.createElement('h3');
+    h.className = 'lgcat'; h.textContent = t('guide.' + cat); host.appendChild(h);
     for (const def of CUE_LIBRARY.filter(d => d.cat === cat)) {
       const row = document.createElement('div'); row.className = 'lg';
-      const c = document.createElement('canvas');
-      const S = 34, dpr = Math.min(devicePixelRatio || 1, 2);
-      c.width = S * dpr; c.height = S * dpr;
+      const S = 44, dpr = Math.min(devicePixelRatio || 1, 2), c = document.createElement('canvas');
+      c.width = c.height = S * dpr;
       const cc = c.getContext('2d');
-      cc.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cc.translate(S/2, S/2);
-      if (def.face) drawSignFace(cc, def, def.face === 'speed' ? 13 : 12.5);
-      else { roundRectOn(cc, -16, -16, 32, 32, 6); cc.fillStyle = '#24211D'; cc.fill(); cc.strokeStyle = SCENE.centre; cc.lineWidth = 1.5; cc.stroke();
-             drawHazardIcon(cc, def.pict, 13, SCENE.line, '#24211D'); }
-      const tx = document.createElement('div'); tx.className = 'tx';
-      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.label;
-      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = def.tip;
-      tx.appendChild(nm); tx.appendChild(rl);
+      cc.setTransform(dpr, 0, 0, dpr, S * dpr / 2, S * dpr / 2);
+      if (def.face) drawSignFace(cc, def, def.face === 'diamond' || def.face === 'orange' ? 16.5 : def.face === 'speed' ? 17 : 19);
+      else { roundRectOn(cc, -21, -21, 42, 42, 8); cc.fillStyle = '#24211D'; cc.fill(); cc.strokeStyle = SCENE.centre; cc.lineWidth = 2; cc.stroke();
+             drawHazardIcon(cc, def.pict, 17, SCENE.line, '#24211D'); }
+      const tx = document.createElement('div'), nm = document.createElement('b'), tip = document.createElement('span');
+      nm.textContent = def.label; tip.textContent = def.tip;
+      tx.appendChild(nm); tx.appendChild(tip);
       row.appendChild(c); row.appendChild(tx); host.appendChild(row);
     }
   }
 }
+
 /* --- Sessions and your own best ---------------------------------------- *
  * Every session is kept in this browser and shown on screen; nothing is
  * uploaded. Sessions belong to the device, not to an account.
@@ -2484,44 +2900,11 @@ function ownBest(){
   return SESSIONS.filter(s => s.finished)
                  .sort((a, b) => b.pct - a.pct || b.timeLeft - a.timeLeft)[0] || null;
 }
-function fmtTime(sec){
-  const t = Math.max(0, Math.round(sec));
-  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
-}
-function renderBoard(hostId, highlightSid){
-  const host = document.getElementById(hostId);
-  if (!host) return;
-  host.innerHTML = '';
-  const head = document.createElement('div');
-  head.className = 'bdHead'; head.textContent = 'Your best run';
-  const note = document.createElement('div');
-  note.className = 'bdNote';
-  note.textContent = 'Saved in this browser only — nothing is uploaded. Finished runs count, '
-    + 'ranked by score, then time left.';
-  host.appendChild(head); host.appendChild(note);
-  const r = ownBest();             // [DEFAULT] one row: your best run, not a list of runs
-  if (!r) {
-    const empty = document.createElement('div');
-    empty.className = 'bdNote';
-    empty.textContent = 'No finished runs yet.';
-    host.appendChild(empty);
-    return;
-  }
-  const row = document.createElement('div');
-  row.className = 'bdRow' + (r.sid === highlightSid ? ' me' : '');
-  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name || '—';
-  const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = r.pct + '%';
-  const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = '+' + fmtTime(r.timeLeft);
-  row.appendChild(nm); row.appendChild(sc); row.appendChild(tm);
-  host.appendChild(row);
-}
-
 /* --- Vehicle picker ---------------------------------------------------- */
 document.querySelectorAll('[data-veh]').forEach(b => {
   b.addEventListener('click', () => {
     VEHICLE = b.dataset.veh;
-    document.querySelectorAll('[data-veh]').forEach(o =>
-      o.classList.toggle('sel', o === b));
+    document.querySelectorAll('[data-veh]').forEach(o => o.setAttribute('aria-pressed', o === b));
   });
 });
 
@@ -2531,10 +2914,14 @@ G = newState();
 place('hud', LAYOUT.hud);
 place('btnPause', LAYOUT.pause);
 fitStage();
-buildLegend();
-renderBoard('board');
-{ const vt = document.getElementById('verTag'); if (vt) vt.textContent = VERSION; }
-
+applyLanguage();
+document.getElementById('verTag').textContent = VERSION;
+/* The sign on the home screen is the game's own. */
+{ const c = document.getElementById('homeSign').getContext('2d');
+  c.translate(64, 64); drawSignFace(c, CUE_LIBRARY.find(d => d.id === 'pedX'), 48); }
+/* The canvas does not load fonts by itself: ask for them, then redraw what used them. */
+if (document.fonts) Promise.all(['700 20px Archivo', '600 20px Archivo', '700 48px "Zilla Slab"', '500 48px "Zilla Slab"', 'italic 500 48px "Zilla Slab"']
+  .map(f => document.fonts.load(f))).then(buildGuide, () => {});
 show('scStart');
 requestAnimationFrame(frame);
 </script>

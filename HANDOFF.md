@@ -9,11 +9,12 @@ All v2 work is on branch `v2`. v1 at `game/` stays live and unchanged.
 |---|---|---|
 | Once, before the first run | `npm install` | `npm install` |
 | v2, everything (default) | `node tests/run-all.js` | `node tests/run-all.js` |
+| List every text for review | `node tests/make-texts.js` | `node tests/make-texts.js` |
 | Play v2 on a phone, same Wi-Fi | `node tests/serve.js` | `node tests/serve.js` |
 
 `GAME` is a path relative to the repo root. The tests are for v2 only. v1's own drives are in git at `09c9a0f:tests/scoring-tests.js`.
 
-The page tests drive the Edge or Chrome already installed on the PC through `playwright-core`, the only dev dependency. Nothing from `node_modules/` ships with the game.
+The page tests drive the Edge or Chrome already installed on the PC through `playwright-core`; `jsqr` reads the QR back. Those are the only dev dependencies. Nothing from `node_modules/` ships with the game.
 
 ## WP0 — Branch, tests, baseline (2026-12-11)
 
@@ -174,6 +175,40 @@ New tips are in Spanish; older messages stay in English until WP5.
 - `tests/cue-tests.js`: adds a timid driver, who must finish within the time limit.
 - `tests/serve.js`: uses the next free port if 8080 is taken.
 
+## WP5 — Screens, brand and language (2026-12-11)
+
+**What changed**
+
+- **Texts:** all 212 live in `TEXT`, Spanish and English side by side. `t(key)` reads them; `data-t` attributes fill the page. Reasons and endings are stored as keys (`why.sign`, `crash.dog`), not words.
+- **Screens:** home, pause, end, coaching, guide and board are full pages outside `#stage`, sized in CSS px.
+- **Brand:** palette, Zilla Slab and Archivo (190 KB in all, licences included), plates and favicon in `game-v2/assets/`.
+- **Crash:** the last picture before contact is held for 1.5 s, dimmed (`drawCrash()`).
+- **Sharing:** the picture is drawn when the end screen opens, so `navigator.share()` runs straight from the tap. Where sharing is not allowed it saves the picture and copies the address.
+- **Keyboard:** Enter or Space on a button presses that button; it used to restart the run.
+
+**Where this differs from the change order** (approved in the WP5 plan)
+
+| Order | Built | Why |
+|---|---|---|
+| Match the mockup's road picture | Same picture, with rounded corners, sidewalks and the framed lane symbol | Norman asked for these in WP2 |
+| QR encoder in the game | A finished QR picture | The address is fixed. If `ZAP_ADDRESS` changes, remake the QR: a test compares them |
+| Share the game's address | `https://kmcero.lat/juego` (`GAME_URL`) | It survives moving the game |
+| "Ver mi peor momento", "Publicar puntaje" and the Noche tile | Not there yet | WP6 and WP7 build them |
+| v1's guide of signs | Kept, under "¿Cómo se juega?" | It was useful and had no place on the new home screen |
+
+**Tests added or changed**
+
+- `tests/screen-tests.js` (new, 68 checks). One check swaps every text for a marker and walks through the game, so any text that bypasses `t()` shows up.
+- Older tests now compare text keys, not English words. `tests/wp1-tests.js` finds your best score on the home screen, where it moved.
+- `tests/make-texts.js` (new): writes `ROAD-SENSE-TEXTS.md` next to the change order. Not a test.
+
+**Notes for later work packages**
+
+- **WP6:** `cleanNick()` already applies the board's nickname rules. The board sheet and its two tabs exist and say "Tabla no disponible".
+- **WP7:** put the replay button after `#eLost`, and the Noche tile in `.pick`, which makes room for a third.
+- **WP8:** `MUTED` is kept and both mute buttons work; nothing plays yet.
+- **WP9:** kmcero.lat/juego frames the game with `allow="fullscreen; autoplay"`. Sharing and copying inside it need `allow="fullscreen; autoplay; web-share; clipboard-write"`.
+
 ## v1 tests updated because a rule changed
 
 All in `tests/scoring-tests.js`, WP3. Still 17 cases.
@@ -199,7 +234,9 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 | WP2 | Once past, the overtaker pulls away at your speed + 45 km/h |
 | WP2 | Crossing into the oncoming lane shows a warning but is not a scored fault; 3 s there ends the run, as in v1 |
 | WP2 | Tips show for 3 s |
-| WP4 | Codes expire after 30 days (from the change order) |
+| WP4 | Codes expire after 30 days (confirmed by Norman) |
+| WP5 | A crash holds its last picture for 1.5 s |
+| WP5 | A run with fewer than 10 judged cues has no score, so nothing to share |
 | WP4 | In "Tus 3 lecciones", cues that share a tip count as one lesson (left and right bend, for example) |
 | WP4 | The checking page ignores case and spaces, and reads O as 0, I and L as 1 |
 
@@ -215,5 +252,5 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 
 ## Open questions
 
-- **Do codes expire after 30 days?** That is the change order's default. Norman to confirm.
+- **Does the game's 10% combine with the vale** (US$5 off Km 2)? The game does not need the answer; whoever answers WhatsApp will.
 - The start screen shows **v2.0-dev** until release. Norman picks the release number in WP9.

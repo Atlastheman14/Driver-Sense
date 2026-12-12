@@ -9,13 +9,17 @@ const { check, finish } = checker();
 
 const phone = (width, height) => ({ viewport: { width, height }, hasTouch: true, isMobile: true });
 
+/* Most of these tests are about playing: skip the first-run cards. */
+const open = async (browser, size) => { const page = await openGame(browser, size);
+  await page.evaluate(() => { localStorage.setItem('roadsense.coached', '1'); return document.fonts.ready; }); return page; };
+
 async function main(){
   console.log('Testing ' + GAME);
   const browser = await launch();
 
   for (const [w, h] of [[360, 640], [390, 844], [412, 915]]) {
     console.log('\n' + w + ' × ' + h);
-    const page = await openGame(browser, phone(w, h));
+    const page = await open(browser, phone(w, h));
     await page.tap('#btnStart');
     await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
     await page.waitForTimeout(50);
@@ -71,11 +75,11 @@ async function main(){
       for (const def of CUE_LIBRARY) for (const state of def.zone ? ['open', 'inzone'] : ['open']) for (const speed of [20, 100]) {
         emptyRoad(speed); const c = addCue(def.id, state === 'open' ? 260 : -230); c.state = state; render();
         if (state === 'inzone') {
-          const zoneText = speed > c.def.zone.limit ? 'MUY RÁPIDO — MÁX ' + c.def.zone.limit : c.def.hud;
+          const zoneText = speed > c.def.zone.limit ? t('road.fast', { n: c.def.zone.limit }) : c.def.hud;
           ctx.font = font(800, 13); if (ctx.measureText(zoneText).width > LAYOUT.zone[2] - LAYOUT.zone[0] - 8) wide.add(zoneText);
         }
       }
-      const tips = [...Object.values(FAULT_TIP), 'Stay on the road — once more ends the run', ...CUE_LIBRARY.map(d => d.tip)];
+      const tips = ['es', 'en'].flatMap(l => Object.entries(I18N[l]).filter(([k]) => /^(tip|fault|hint|off)\./.test(k)).map(([, v]) => v));
       for (const t of tips) { emptyRoad(); flash(t, '#fff'); render(); if (window.__lines > 2) long.add(t); }
       ctx.fillText = real; window.wrapText = realWrap;
       return { small: [...small], wide: [...wide], long: [...long] };
@@ -85,7 +89,7 @@ async function main(){
     check('every tip fits in two lines', text.long, []);
     check('Spanish labels fit in the chips', await page.evaluate(() => {
       const labels = document.querySelectorAll('#hud .chip small');
-      labels[0].textContent = 'VELOCIDAD'; labels[2].textContent = 'PUNTAJE';
+      if (labels[0].textContent !== 'Velocidad' || labels[2].textContent !== 'Puntaje') return 'labels are not Spanish';
       document.getElementById('hSpeed').textContent = '110'; document.getElementById('hScore').textContent = '100%';
       const hud = document.getElementById('hud').getBoundingClientRect();
       return [...document.querySelectorAll('#hud .chip')].filter(c => c.scrollWidth > c.clientWidth
@@ -96,7 +100,7 @@ async function main(){
   }
 
   console.log('\nSwipes and taps');
-  let page = await openGame(browser, phone(390, 844));
+  let page = await open(browser, phone(390, 844));
   await page.tap('#btnStart'); await loadDriver(page);
   const slot = () => page.evaluate(() => G.player.slot);
   const swipe = async dx => {
@@ -136,7 +140,7 @@ async function main(){
     return [typing === before, after !== before];
   }), [true, true]);
   await page.context().close();
-  page = await openGame(browser, { viewport: { width: 1280, height: 720 } });
+  page = await open(browser, { viewport: { width: 1280, height: 720 } });
   await page.click('#btnStart');
   check('a computer is never asked to turn', await page.evaluate(() => G.phase), 'running');
   check('no script errors', page.problems, []);

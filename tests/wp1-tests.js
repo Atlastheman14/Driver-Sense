@@ -40,13 +40,14 @@ async function main(){
     check('boots on the start screen', await page.isVisible('#scStart'));
     check('shows the version', await page.textContent('#verTag'), await page.evaluate(() => VERSION));
     check('keeps the Lightning address', await page.evaluate(() => ZAP_ADDRESS), 'welbs41@blink.sv');
-    check('no best run yet', /No finished runs yet/.test(await page.textContent('#board')));
+    check('no best run yet', await page.textContent('#homeBest'), '—');
 
     await page.click('[data-veh="moto"]');
     check('Motorcycle can be chosen', await page.evaluate(() => VEHICLE), 'moto');
     await page.click('[data-veh="car"]');
     check('Car can be chosen', await page.evaluate(() => VEHICLE), 'car');
 
+    await page.evaluate(() => localStorage.setItem('roadsense.coached', '1'));
     await page.click('#btnStart');
     await loadDriver(page);
     const run = await page.evaluate(() => { simulate(carefulDriver);
@@ -55,11 +56,10 @@ async function main(){
       [run.phase, run.completed, run.crashed], ['over', 50, null]);
     check('the end screen appears', await page.isVisible('#scEnd'));
     check('it shows the score', await page.textContent('#eScore'), run.pct + '%');
-    check('your own best shows that run, with no name',
-      [await page.textContent('#eBoard .nm'), await page.textContent('#eBoard .sc')],
-      ['—', run.pct + '%']);
+    await page.evaluate(() => goHome());
+    check('the home screen shows it as your best', await page.textContent('#homeBest'), run.pct + '%');
     await page.reload();
-    check('it is still there after a reload', await page.textContent('#board .sc'), run.pct + '%');
+    check('it is still there after a reload', await page.textContent('#homeBest'), run.pct + '%');
     check('no script errors', page.problems, []);
     check('nothing is requested from the internet', page.outside, []);
     await page.context().close();
@@ -82,7 +82,7 @@ async function main(){
       await load([rec('slow', 90, 5), rec('fast', 90, 30)]), 'fast');
     check('only crashed runs: no best', await load([rec('crash', 100, 0, { finished: false })]), null);
     await load([rec('named', 90, 30, { name: 'Ana', [KEY]: KEY + '1abc' })]);
-    check('a saved name is shown', await page.textContent('#board .nm'), 'Ana');
+    check('a record with a name counts like any other', await page.textContent('#homeBest'), '90%');
     check('no script errors', page.problems, []);
     await page.context().close();
 
@@ -94,8 +94,8 @@ async function main(){
       slot: G.player.slot, held, lastPress: G.controls.lastPress }));
     const phases = [
       ['on the start screen', async () => {}],
-      ['during a run', () => page.click('#btnStart')],
-      ['on the end screen', () => page.evaluate(() => finish('Test'))],
+      ['during a run', () => page.evaluate(() => { localStorage.setItem('roadsense.coached', '1'); restart(); })],
+      ['on the end screen', () => page.evaluate(() => finish('over.time'))],
     ];
     for (const [where, go] of phases) {
       await go();
@@ -121,7 +121,7 @@ async function main(){
         await page.evaluate(() => document.getElementById('probe').remove());
       }
     }
-    const overSid = await page.evaluate(() => G.sid);
+    const overSid = await page.evaluate(() => { document.activeElement.blur(); return G.sid; });
     await page.keyboard.press('Enter');
     check('outside a text field, Enter still restarts',
       await page.evaluate(s => G.phase === 'running' && G.sid !== s, overSid));

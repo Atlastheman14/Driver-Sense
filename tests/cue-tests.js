@@ -18,9 +18,9 @@ async function main(){
   check('420 s, 50 cues', await run(() => [CONFIG.timeLimit, CONFIG.totalCues]), [420, 50]);
   check('tunnel and traffic lights are gone', await run(() => CUE_LIBRARY.filter(d => /tunnel|signals/.test(d.id)).length), 0);
   check('every cue has a category, a warning distance, a name, a tip, and a sign or a pictogram', await run(() =>
-    CUE_LIBRARY.filter(d => !(CAT_LABEL[d.cat] && d.openDist >= 720 && d.label && d.tip && d.rule && (d.face || d.pict))).map(d => d.id)), []);
+    CUE_LIBRARY.filter(d => !(I18N.es['guide.' + d.cat] && d.openDist >= 720 && TEXT['cue.' + d.id] && TEXT['tip.' + d.id] && (d.once || TEXT['hud.' + d.id]) && (d.face || d.pict))).map(d => d.id)), []);
   check('tips are in "tú", with no "conducir"', await run(() =>
-    [...CUE_LIBRARY.map(d => d.tip), ...LESSONS, ...Object.values(FAULT_TIP)].filter(t => /conduc(e|ir|es)\b|\busted\b|\bsu (carril|velocidad)\b/i.test(t))), []);
+    Object.entries(I18N.es).filter(([k, s]) => k !== 'home.subtitle' && /conduc(e|ir|es)\b|\busted(es)?\b|\bsu (carril|velocidad|código|teléfono)\b/i.test(s)).map(([k]) => k)), []);
 
   console.log('\nThe bag');
   const bag = await run(() => {
@@ -46,26 +46,26 @@ async function main(){
     return G.crashed ? 'CHOQUE: ' + G.crashed.reason : c.won ? 'point' : G.lost[0].why;
   }, [id, speed, opts]);
   for (const [id, ok, why, crash, freeze] of [
-    ['dog', 30, 'still above 30 km/h when you reached them', 'CHOQUE: Hit a dog', 0.7],
-    ['chickens', 25, 'still above 25 km/h when you reached them', null, 0.8],
-    ['pedLaneStep', 30, 'still above 30 km/h when you reached them', 'CHOQUE: Hit a pedestrian', 0.7],
-    ['centreTurner', 35, 'still above 35 km/h when you reached them', 'CHOQUE: Hit a car turning across the road', 0.75],
-    ['sideRoad', 35, 'still above 35 km/h when you reached them', 'CHOQUE: Hit a car coming out of a side road', 0.7]]) {
+    ['dog', 30, 'why.reached', 'CHOQUE: crash.dog', 0.7],
+    ['chickens', 25, 'why.reached', null, 0.8],
+    ['pedLaneStep', 30, 'why.reached', 'CHOQUE: crash.person', 0.7],
+    ['centreTurner', 35, 'why.reached', 'CHOQUE: crash.turner', 0.75],
+    ['sideRoad', 35, 'why.reached', 'CHOQUE: crash.side', 0.7]]) {
     check(id + ': at ' + (ok - 1) + ', point', await one(id, ok - 1), 'point');
     check(id + ': at ' + (ok + 8) + ', lost', await one(id, ok + 8), why);
-    check(id + ': driving into it at 80', await one(id, 80, { freeze }), crash || 'drove into it');
+    check(id + ': driving into it at 80', await one(id, 80, { freeze }), crash || 'why.hit');
     check(id + ': touching it at ' + (ok - 5), await one(id, ok - 5, { freeze }),
-      /^(centreTurner|sideRoad)$/.test(id) ? crash : 'drove into it');
+      /^(centreTurner|sideRoad)$/.test(id) ? crash : 'why.hit');
   }
   check('reckless, coming at you: 50 in your lane', await one('reckless', 50), 'point');
-  check('reckless, coming at you: 70', await one('reckless', 70), 'did not slow to 50 km/h');
-  check('reckless, coming at you: in the centre lane you meet it', await one('reckless', 50, { slot: 1 }), 'CHOQUE: Head-on collision');
+  check('reckless, coming at you: 70', await one('reckless', 70), 'why.notSlow');
+  check('reckless, coming at you: in the centre lane you meet it', await one('reckless', 50, { slot: 1 }), 'CHOQUE: crash.headOn');
   check('reckless, cutting in: 50 in your lane', await one('reckless', 50, { cut: true }), 'point');
-  check('reckless, cutting in: blocking it in the centre lane loses, and it never hits you', await one('reckless', 45, { cut: true, slot: 1 }), 'left your lane');
+  check('reckless, cutting in: blocking it in the centre lane loses, and it never hits you', await one('reckless', 45, { cut: true, slot: 1 }), 'why.leftLane');
   check('bend: 49', await one('curveL', 49), 'point');
-  check('bend: 60', await one('curveR', 60), 'exceeded 50 km/h inside the zone');
+  check('bend: 60', await one('curveR', 60), 'why.zone');
   check('pothole: 29 over it', await one('pothole', 29), 'point');
-  check('pothole: 45 over it', await one('pothole', 45), 'drove into it');
+  check('pothole: 45 over it', await one('pothole', 45), 'why.hole');
   for (const id of ['pothole', 'cones', 'stopped'])
     check(id + ': the pedestrian lane is never a way round', (await one(id, 29, { slot: -1 })) === 'point', false);
   check('cones: passing the first, then touching a later one, takes the point back', await run(() => {

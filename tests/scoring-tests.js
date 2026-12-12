@@ -46,7 +46,7 @@ const document = {
   getElementById: id => { if (!els.has(id)) els.set(id, makeEl()); return els.get(id); },
   createElement: makeEl, createTextNode: makeEl,
   querySelectorAll: () => [], querySelector: () => null,
-  addEventListener: () => {}, hidden: false, body: makeEl(),
+  addEventListener: () => {}, hidden: false, body: makeEl(), documentElement: makeEl(),
 };
 const win = {
   document, location: { search: '', pathname: '/game/', origin: 'https://example.invalid',
@@ -105,46 +105,46 @@ expect('slows to 35 for a 40 sign and holds it',
   trial('lim40', '(G,c,d) => { if (__open(c)) __brakeTo(G, 35); }'), 'point');
 expect('slows to 35, then passes the 40 sign at 95',
   trial('lim40', '(G,c,d) => { if (__open(c)) { if (d > 250) __brakeTo(G, 35); else G.player.speed = 95; } }'),
-  'lost', 'still above 40 km/h at the sign');
+  'lost', 'why.sign');
 expect('ignores the 40 sign at 80',
-  trial('lim40', '(G,c,d) => {}'), 'lost', 'still above 40 km/h at the sign');
+  trial('lim40', '(G,c,d) => {}'), 'lost', 'why.sign');
 
 console.log('\nVehicle controls');
 expect('slows to 58 and switches the wipers on for the rain',
   trial('rain', '(G,c,d) => { if (__open(c)) { __brakeTo(G, 58); if (!G.controls.wipers) press("wipers"); } }'), 'point');
 expect('slows to 58 for the rain but never uses the wipers',
-  trial('rain', '(G,c,d) => { if (__open(c)) __brakeTo(G, 58); }'), 'lost', 'the wipers were not on');
+  trial('rain', '(G,c,d) => { if (__open(c)) __brakeTo(G, 58); }'), 'lost', 'why.wipers');
 
 console.log('\nLane hazards: where you are when you reach them');
 expect('pothole in your lane, steers round it',
   trial('pothole', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
 expect('pothole in your lane, drives into it',
-  trial('pothole', '(G,c,d) => {}'), 'lost', 'drove into it');
+  trial('pothole', '(G,c,d) => {}'), 'lost', 'why.hole');
 expect('pothole: moves round it, then back into it',
   trial('pothole', '(G,c,d) => { if (d < 400 && d > 200 && G.player.slot === 0) changeLane(1); if (d < 150 && G.player.slot === 1) changeLane(-1); }'),
-  'lost', 'drove into it');
+  'lost', 'why.hole');
 expect('cones in your lane, moves over',
   trial('cones', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
 expect('stopped car in your lane, moves over',
   trial('stopped', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'), 'point');
 expect('stopped car: moves over, then swerves back into it at 80',
   trial('stopped', '(G,c,d) => { if (d < 450 && d > 250 && G.player.slot === 0) changeLane(1); if (d < 200 && G.player.slot === 1) changeLane(-1); }'),
-  'crash', 'Hit a stopped vehicle');
+  'crash', 'crash.parked');
 
 console.log('\nPeople: slow to 30 and do not touch them');
 expect('person: brakes to 28 and lets them cross',
   trial('pedestrian', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); }'), 'point');
 expect('person: creeps up at 28 and touches them anyway',
-  trial('pedestrian', '(G,c,d) => { if (__open(c)) G.player.speed = 28; if (d < 70 && c.clock > 0.6) c.clock = 0.6; }'), 'lost', 'drove into it');
+  trial('pedestrian', '(G,c,d) => { if (__open(c)) G.player.speed = 28; if (d < 70 && c.clock > 0.6) c.clock = 0.6; }'), 'lost', 'why.hit');
 expect('person: swerves round at 80',
   trial('pedestrian', '(G,c,d) => { if (d < 400 && G.player.slot === 0) changeLane(1); }'),
-  'lost', 'still above 30 km/h when you reached them');
+  'lost', 'why.reached');
 expect('person: drives into them at 80',
-  trial('pedestrian', '(G,c,d) => {}'), 'crash', 'Hit a pedestrian');
+  trial('pedestrian', '(G,c,d) => {}'), 'crash', 'crash.person');
 expect('child: brakes to 28',
   trial('child', '(G,c,d) => { if (__open(c)) __brakeTo(G, 28); }'), 'point');
 expect('child: keeps 80',
-  trial('child', '(G,c,d) => {}'), 'lost', 'still above 30 km/h when you reached them');
+  trial('child', '(G,c,d) => {}'), 'lost', 'why.reached');
 
 console.log('\n' + '='.repeat(62) + '\n  ' + pass + ' passed, ' + fail + ' failed\n' + '='.repeat(62));
 process.exit(fail ? 1 : 0);
