@@ -79,7 +79,7 @@ async function main(){
           ctx.font = font(800, 13); if (ctx.measureText(zoneText).width > LAYOUT.zone[2] - LAYOUT.zone[0] - 8) wide.add(zoneText);
         }
       }
-      const tips = ['es', 'en'].flatMap(l => Object.entries(I18N[l]).filter(([k]) => /^(tip|fault|hint|off)\./.test(k)).map(([, v]) => v));
+      const tips = ['es', 'en'].flatMap(l => Object.entries(I18N[l]).filter(([k]) => /^(tip|fault|hint|off|right|crash)\./.test(k)).map(([, v]) => v));
       for (const t of tips) { emptyRoad(); flash(t, '#fff'); render(); if (window.__lines > 2) long.add(t); }
       ctx.fillText = real; window.wrapText = realWrap;
       return { small: [...small], wide: [...wide], long: [...long] };

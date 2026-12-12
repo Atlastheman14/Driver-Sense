@@ -60,6 +60,13 @@
   /* Below a ~362px stage the 44px floors on #pedals and #actions would overlap. */
   #stage.tight #pedals{bottom:24%}
 
+  /* watching the replay: the road, the speed and two buttons */
+  #replayBar{position:absolute;left:4%;right:4%;bottom:4%;display:none;gap:10px;color:var(--asfalto)}
+  #replayBar .second{color:var(--asfalto)} #replayBar .primary{font-size:18px;min-height:50px}
+  #stage.replay #replayBar{display:flex}
+  #stage.replay :is(#pedals,#actions,#btnPause){display:none}
+  #stage.replay .chip:not(:first-child){display:none} #stage.replay .chip{flex:0 0 34%}
+
   /* ---- full-page screens, outside the stage ---- */
   .screen,.sheet{position:fixed;inset:0;overflow-y:auto;background:var(--cal);color:var(--asfalto);touch-action:pan-y;
     -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -97,6 +104,8 @@
   .veh .tick{opacity:0;font-size:11px;color:var(--verde);letter-spacing:.06em;text-transform:uppercase}
   .veh[aria-pressed=true]{border-color:var(--verde);box-shadow:inset 0 0 0 1px var(--verde)}
   .veh[aria-pressed=true] .tick{opacity:1}
+  .veh .tick{white-space:nowrap}
+  @media (max-width:389px){.pick.three{gap:8px} .three .veh{font-size:13px;padding-inline:0} .three .tick{font-size:10px;letter-spacing:0}}
   #btnStart{margin-top:12px}
   .row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px}
   .lang{display:flex;border:1.5px solid var(--piedra);border-radius:999px;overflow:hidden}
@@ -129,7 +138,7 @@
   #boardList .msg{padding:18px 0;text-align:center;color:var(--asfalto-suave)}
   .rank{display:grid;grid-template-columns:2em 1fr auto auto;gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid var(--piedra)}
   .rank:first-child{border-top:0} .rank .pos{color:var(--asfalto-suave);font-variant-numeric:tabular-nums}
-  .rank .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .rank .veh2{font-size:13px;color:var(--asfalto-suave)}
+  .rank .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .rank .veh2{font-size:13px;color:var(--asfalto-suave)} .rank .veh2 svg{width:13px;height:13px;margin-left:4px;vertical-align:-2px}
   .rank .pts{font:700 20px/1 var(--title);font-variant-numeric:tabular-nums}
   .rank.me{background:var(--cal);margin:0 -16px;padding-left:12px;padding-right:16px;border-left:4px solid var(--verde)}
   button:disabled{opacity:.55;cursor:default}
@@ -164,7 +173,8 @@
   .zap{text-align:center;display:grid;gap:8px;justify-items:center}
   .zap .qr{width:176px;height:176px;border-radius:8px;display:block}
   .zap code{font:600 16px var(--body);user-select:all;-webkit-user-select:all}
-  .stick{position:sticky;bottom:0;margin:4px -20px 0;padding:10px 20px calc(12px + env(safe-area-inset-bottom));background:var(--cal);box-shadow:0 -1px 0 var(--piedra)}
+  #eNew{display:flex;align-items:center;gap:12px;border:2px solid var(--sol);font-weight:600} #eNew svg{flex:0 0 26px}
+  .stick{display:grid;grid-template-columns:auto 1fr;gap:10px;position:sticky;bottom:0;margin:4px -20px 0;padding:10px 20px calc(12px + env(safe-area-inset-bottom));background:var(--cal);box-shadow:0 -1px 0 var(--piedra)}
 </style>
 </head>
 <body>
@@ -179,6 +189,8 @@
   <g id="i-play"><path d="M6 3 L20 12 L6 21 Z" fill="currentColor"/></g>
   <g id="i-sound" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a9 9 0 0 1 0 12"/></g>
   <g id="i-muted" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></g>
+  <g id="i-moon"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.8 8.8 0 1 0 11.1 11.1Z" fill="currentColor"/></g>
+  <g id="i-drop"><path d="M12 2.5C12 2.5 5 11 5 15.3a7 7 0 0 0 14 0C19 11 12 2.5 12 2.5Z" fill="currentColor"/></g>
   <g id="i-close"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></g>
 </defs></svg>
 
@@ -205,6 +217,11 @@
     <button class="ped gas"   id="pedGas" data-t="ctl.gas"></button>
     <button class="ped lane" id="laneR" data-t-label="ctl.right"><svg viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
   </div>
+
+  <div id="replayBar">
+    <button class="second" id="btnReplayAgain" data-t="replay.again"></button>
+    <button class="primary" id="btnReplayBack" data-t="replay.back"></button>
+  </div>
 </div></div>
 
 <main class="screen" id="scStart"><div class="page">
@@ -218,13 +235,16 @@
   <h1>Road Sense</h1>
   <p class="sub" data-t="home.subtitle"></p>
   <div id="rotateHint" class="warn hidden" data-t="rotate"></div>
-  <div class="pick" role="group" data-t-label="home.vehicle">
+  <div class="pick" id="pick" role="group" data-t-label="home.vehicle">
     <button class="veh" data-veh="car" aria-pressed="true">
       <svg width="64" height="36" viewBox="0 0 64 36"><rect x="4" y="12" width="56" height="16" rx="6" fill="#2E6A4C"/><path d="M16 12 L22 4 H42 L49 12 Z" fill="#2E6A4C"/><path d="M21 11 L25 6 H31 V11 Z M34 11 V6 H40 L44 11 Z" fill="#FBF8F2"/><circle cx="18" cy="28" r="6" fill="#24211D"/><circle cx="46" cy="28" r="6" fill="#24211D"/><circle cx="18" cy="28" r="2.4" fill="#DDD3C2"/><circle cx="46" cy="28" r="2.4" fill="#DDD3C2"/></svg>
       <span data-t="home.car"></span><span class="tick">✓ <span data-t="home.chosen"></span></span></button>
     <button class="veh" data-veh="moto" aria-pressed="false">
       <svg width="64" height="36" viewBox="0 0 64 36"><circle cx="14" cy="26" r="8" fill="none" stroke="#24211D" stroke-width="4"/><circle cx="50" cy="26" r="8" fill="none" stroke="#24211D" stroke-width="4"/><path d="M14 26 L26 14 H38 L50 26" fill="none" stroke="#C56A1F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 10 H38 V16 H26 Z" fill="#C56A1F"/><path d="M39 14 L45 4 H52" fill="none" stroke="#24211D" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span data-t="home.moto"></span><span class="tick">✓ <span data-t="home.chosen"></span></span></button>
+    <button class="veh hidden" id="btnNight" aria-pressed="false">
+      <svg width="64" height="36" viewBox="0 0 64 36"><rect x="2" y="1" width="60" height="34" rx="9" fill="#24211D"/><path d="M47 13.5A7 7 0 0 1 38 5a7.2 7.2 0 1 0 9 8.5Z" fill="#E3A72C"/><path d="M14 24 L36 17 V31 Z" fill="#E3A72C" opacity=".55"/><rect x="6" y="20" width="10" height="8" rx="3" fill="#FBF8F2"/></svg>
+      <span data-t="home.night"></span><span class="tick">✓ <span data-t="home.nightOn"></span></span></button>
   </div>
   <button class="primary" id="btnStart"><span data-t="home.play"></span><svg width="18" height="18" viewBox="0 0 24 24"><use href="#i-play"/></svg></button>
   <div class="row">
@@ -263,8 +283,10 @@
     <div id="eCodeNote"></div>
     <a class="primary" id="eWa" target="_blank" rel="noopener" data-t="end.wa"></a>
   </div>
+  <div id="eNew" class="card hidden"><svg width="26" height="26" viewBox="0 0 24 24"><use href="#i-moon"/></svg><p data-t="end.unlocked"></p></div>
   <div id="eTop" class="card hidden"></div>
   <div id="eLost" class="card hidden"></div>
+  <button class="second hidden" id="btnReplay"><svg width="18" height="18" viewBox="0 0 24 24"><use href="#i-play"/></svg><span data-t="end.replay"></span></button>
   <div id="eShare" class="hidden" style="display:grid;gap:10px">
     <label class="field"><span data-t="end.nick"></span><input id="eNick" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false"><small data-t="end.nickNote"></small></label>
     <button class="second" id="btnPost" data-t="end.post"></button>
@@ -282,7 +304,7 @@
     <p class="note" id="eCopyNote" role="status"></p>
     <a class="link" href="https://pay.blink.sv/welbs41" target="_blank" rel="noopener" data-t="end.payAny"></a>
   </div>
-  <div class="stick"><button class="primary" id="btnAgain" data-t="end.again"></button></div>
+  <div class="stick"><button class="second" id="btnEndHome" data-t="end.home"></button><button class="primary" id="btnAgain" data-t="end.again"></button></div>
 </div></section>
 
 <section class="sheet hidden" id="shCoach" role="dialog" aria-labelledby="cTitle"><div class="page">
@@ -350,10 +372,13 @@ const CONFIG = {
   // Open road is fast so that zone limits are a real, deliberate slow-down
   // rather than a nudge. This is the "30% bigger gap" decision.
   openRoad: 80,
+  wetNightLimit: 60,    // the open road in a rain or night run: the game's number, not the law's
+  rainChance: 0.25,     // share of runs that are rainy: never at night, never a phone's first run
   maxSpeed: 110,
   minSpeed: 0,
   accel: 15,            // km/h per second on the throttle
   brake: 32,            // km/h per second on the brake
+  rainBrake: 22,        // the same in a rain run
   coast: 0.4,           // speed is sustained; this is just rolling resistance
   pxPerKmh: 6.2,         // world scrolls faster: the same speeds, less dawdling
                          // between cues, and less time to react to each
@@ -411,6 +436,8 @@ const TEXT = {
   'home.car':       ['Carro', 'Car'],
   'home.moto':      ['Moto', 'Motorcycle'],
   'home.chosen':    ['Elegido', 'Chosen'],
+  'home.night':     ['Noche', 'Night'],
+  'home.nightOn':   ['Activado', 'On'],
   'home.vehicle':   ['Vehículo', 'Vehicle'],
   'home.lang':      ['Idioma', 'Language'],
   'home.how':       ['¿Cómo se juega?', 'How to play'],
@@ -462,6 +489,8 @@ const TEXT = {
   'pause.home':     ['Salir al inicio', 'Back to home'],
   'rotate':         ['Gira tu teléfono para seguir jugando', 'Turn your phone upright to keep playing'],
 
+  'run.rain':       ['Con lluvia frenas más largo. Enciende los limpiaparabrisas, deja más distancia y baja la velocidad: en este juego, 60 o menos.', 'Braking takes longer in the rain. Switch the wipers on, leave more distance and slow down: in this game, 60 or less.'],
+  'run.night':      ['De noche ves menos. Enciende las luces y baja la velocidad: en este juego, 60 o menos.', 'You see less at night. Switch your lights on and slow down: in this game, 60 or less.'],
   'road.good':      ['BIEN', 'GOOD'],
   'road.fast':      ['MUY RÁPIDO — MÁX {n}', 'TOO FAST — MAX {n}'],
   'road.wipers':    ['LIMPIAPARABRISAS', 'WIPERS ON'],
@@ -490,7 +519,7 @@ const TEXT = {
   'fault.F4':       ['Deja que te rebase: mantén tu carril y tu velocidad.', 'Let them pass: keep your lane and your speed.'],
   'fault.F5':       ['Con lluvia, enciende los limpiaparabrisas y deja más distancia.', 'In the rain, switch the wipers on and leave more distance.'],
   'fault.F6':       ['De noche, enciende las luces.', 'At night, switch your headlights on.'],
-  'fault.F7':       ['Con lluvia o de noche, no pases de 60.', 'In the rain or at night, stay at 60 or less.'],
+  'fault.F7':       ['Con lluvia o de noche, baja la velocidad. En este juego, 60 o menos.', 'In the rain or at night, slow down. In this game, 60 or less.'],
 
   'why.sign':       ['Ibas a más de {n} en la señal', 'You were over {n} at the sign'],
   'why.stop':       ['No te detuviste por completo dentro de la caja', 'You did not stop completely inside the box'],
@@ -513,6 +542,8 @@ const TEXT = {
   'crash.passing':  ['Chocaste con el carro que te rebasaba', 'You hit the car that was passing you'],
   'crash.moto':     ['Chocaste con una moto', 'You hit a motorcycle'],
   'crash.rear':     ['Chocaste con el carro de adelante', 'You hit the car in front'],
+  'right.headOn':   ['Quédate en tu carril. El de la izquierda es para los que vienen de frente.', 'Stay in your lane. The one on the left is for cars coming towards you.'],
+  'right.rear':     ['Deja más distancia con el de adelante y suelta el gas a tiempo.', 'Leave more room behind the vehicle in front, and ease off in time.'],
   'over.time':      ['Se acabó el tiempo', 'You ran out of time'],
   'over.offRoad':   ['Te saliste de la calle', 'You drove off the road'],
   'over.wrongWay':  ['Manejaste en sentido contrario', 'You drove on the wrong side'],
@@ -542,6 +573,12 @@ const TEXT = {
   'end.times':      ['{n} veces', '{n} times'],
   'end.lost':       ['Lo que perdiste ({n})', 'What you lost ({n})'],
   'end.faults':     ['Faltas de manejo (−{n})', 'Driving faults (−{n})'],
+  'end.unlocked':   ['¡Nuevo! Ya puedes manejar de noche. Actívalo en el inicio.', 'New! You can now drive at night. Switch it on from the home screen.'],
+  'end.rain':       ['con lluvia', 'in the rain'],
+  'end.night':      ['de noche', 'at night'],
+  'end.replay':     ['Ver mi peor momento', 'See my worst moment'],
+  'replay.again':   ['Verlo otra vez', 'Watch again'],
+  'replay.back':    ['Volver', 'Back'],
   'end.nick':       ['Tu apodo', 'Your nickname'],
   'end.nickNote':   ['Opcional. Aparece en tu imagen y en la tabla. No uses tu nombre completo.', "Optional. It appears on your picture and on the board. Don't use your full name."],
   'end.post':       ['Publicar puntaje', 'Post score'],
@@ -553,6 +590,7 @@ const TEXT = {
   'end.copyHand':   ['Mantén presionada la dirección para copiarla', 'Press and hold the address to copy it'],
   'end.payAny':     ['Pagar desde cualquier billetera', 'Pay from any wallet'],
   'end.again':      ['Jugar otra vez', 'Play again'],
+  'end.home':       ['Inicio', 'Home'],
   'wa.message':     ['¡Hola Km Cero! Completé Road Sense con {score}% el {date}. Mi código es {code} (partida {run}). Quiero mi 10% de descuento en el curso en línea.', "Hi Km Cero! I finished Road Sense with {score}% on {date}. My code is {code} (run {run}). I'd like my 10% discount on the online course."],
   'share.text':     ['Saqué {n}% en Road Sense, el juego de manejo de Km Cero. ¿Me ganas?', 'I scored {n}% in Road Sense, the driving game by Km Cero. Can you beat me?'],
   'share.saved':    ['Guardamos tu imagen y copiamos la dirección del juego.', 'We saved your picture and copied the game address.'],
@@ -871,8 +909,9 @@ function newState(){
     scoredFaults: [], lastFault: {},
     flash: null, float: [], crashed: null, faults: 0, lost: [],
     sid: newSessionId(), run: newRunId(),
-    rainRun: false, nightRun: false, startChecked: false,         // rain and night runs: WP7
-    env: { rain:0 }
+    rainRun: false, nightRun: false, startChecked: false,         // chosen in restart()
+    env: { rain:0 },
+    tape: [], shotAt: 0, clips: {}                                // for the replay: see record()
   };
 }
 
@@ -881,6 +920,7 @@ addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, [contenteditable]')) return;
   if (e.repeat) return;
   const k = e.key;
+  if (PLAY) { if (k === 'Escape') closeReplay(); return; }      // watching the replay: nothing to drive
   if (k === 'ArrowLeft')  { held.left = true;  changeLane(1);  e.preventDefault(); }
   if (k === 'ArrowRight') { held.right = true; changeLane(-1); e.preventDefault(); }
   if (k === 'ArrowUp')    { held.up = true;   e.preventDefault(); }
@@ -1043,9 +1083,16 @@ function extendRoad(){
   G.sideRoads = G.sideRoads.filter(s => s.y > p.worldY - 800);
 }
 
+/* A rain run is wet from end to end, so it has no stretch of rain or slippery road. A sign
+   saying 80 would contradict the 60 of a rain or night run. */
+function suitsRun(d){
+  return !(G.rainRun && (d.id === 'rain' || d.id === 'slippery')) && !(d.limit > openLimit());
+}
+/* The most you may do on the open road in this run. */
+function openLimit(){ return G.rainRun || G.nightRun ? CONFIG.wetNightLimit : CONFIG.openRoad; }
 /* A bag holds every cue twice, the speed limits once. */
 function freshBag(){
-  const bag = BAG_CUES.flatMap(d => d.half ? [d] : [d, d]);
+  const bag = BAG_CUES.filter(suitsRun).flatMap(d => d.half ? [d] : [d, d]);
   for (let i = bag.length - 1; i > 0; i--) {
     const j = (Math.random() * (i + 1)) | 0;
     [bag[i], bag[j]] = [bag[j], bag[i]];
@@ -1361,6 +1408,7 @@ function frame(now){
   lastFrame = now;
   if (dt > 0.05) dt = 0.05;
   if (G.phase === 'running') { G.t += dt; update(dt); }
+  if (PLAY) PLAY.t += dt * REPLAY_SPEED;
   render();
   requestAnimationFrame(frame);
 }
@@ -1370,7 +1418,7 @@ function update(dt){
   // A motorcycle accelerates harder and stops shorter, and is a smaller target.
   const moto = VEHICLE === 'moto';
   const accel = CONFIG.accel * (moto ? 1.25 : 1);
-  const brakeF = CONFIG.brake * (moto ? 1.1 : 1);
+  const brakeF = (G.rainRun ? CONFIG.rainBrake : CONFIG.brake) * (moto ? 1.1 : 1);
 
   /* speed — fully the driver's, sustained */
   const braking  = held.down || brakeTouch;
@@ -1442,6 +1490,7 @@ function update(dt){
         // after that the limit must be held all the way to the exit
         const past = p.worldY - cue.worldY;
         if (past > (cue.zoneEnd - cue.worldY) * CONFIG.zoneGrace && !d.ok(ctxFor(cue))) {
+          if (!cue.violated) moment('cue', { n: cue.n, id: d.id });
           cue.violated = true;
           if (d.act && p.speed <= d.zone.limit) cue.offControl = true;      // slow enough, but the wipers were off
         }
@@ -1468,13 +1517,14 @@ function update(dt){
   }
   if (closing) hint(t('hint.closing'), '#f7b955');
 
+  record();
   checkCollisions();
 
   /* Coming out of a wet stretch the wipers go back off, with a prompt, because
      switching them off again is part of the habit being taught. */
   const rainWas = G.env.rain;
-  G.env.rain = Math.max(0, G.env.rain - dt * 0.1);
-  const inRain = G.cues.some(c => c.state === 'inzone' && c.def.zone.style === 'rain');
+  G.env.rain = G.rainRun ? 1 : Math.max(0, G.env.rain - dt * 0.1);
+  const inRain = G.rainRun || G.cues.some(c => c.state === 'inzone' && c.def.zone.style === 'rain');
   if (!inRain && rainWas > 0 && G.env.rain === 0 && G.controls.wipers) {
     G.controls.wipers = false;
     hint(t('hint.dry'), '#7aa2f7');
@@ -1490,6 +1540,7 @@ function update(dt){
       if (!c[k] || !c.onAt[k]) continue;
       if (G.t - c.onAt[k] < CONFIG.controlMaxOn) continue;
       if (k === 'wipers' && inRain) continue;               // still raining
+      if (k === 'lights' && (G.nightRun || G.rainRun)) continue;      // on all night, and welcome in the rain
       c[k] = false; c.onAt[k] = 0;
       hint(t('off.' + k), '#7aa2f7');
     }
@@ -1541,8 +1592,59 @@ function runRules(dt){
     if (G.rainRun && !c.wipers) scoredFault('F5');
     if (G.nightRun && !c.lights) scoredFault('F6');
   }
-  p.over60 = p.speed > 60 && !G.cues.some(q => q.state === 'inzone') ? p.over60 + dt : 0;
+  p.over60 = p.speed > CONFIG.wetNightLimit && !G.cues.some(q => q.state === 'inzone') ? p.over60 + dt : 0;
   if (p.over60 > 2) scoredFault('F7');
+}
+
+/* What a rain or night run asks of you, on a card at the start: for 3 s, and until 5 s
+   while the wipers or lights it asks for are still off. */
+function startCard(){
+  if (!G.rainRun && !G.nightRun) return null;
+  const done = G.rainRun ? G.controls.wipers : G.controls.lights;
+  return G.t < (done ? 3 : 5) ? (G.rainRun ? 'rain' : 'night') : null;
+}
+
+/* --- recording the worst moment ------------------------------------------
+ * The last 3 s are always kept, 30 pictures a second. When something goes wrong for the
+ * first time those are saved as a clip, which goes on for 3 s more. A picture is the state
+ * of the road in plain numbers and words, in the same shape as G: see drawReplay(). */
+const SHOT = 1 / 30, CLIP = 3, BEFORE_CONTACT = 0.3;              // seconds
+function record(){
+  if (G.t < G.shotAt) return;
+  G.shotAt = Math.max(G.shotAt + SHOT, G.t);
+  const p = G.player, c = G.controls, g = G.ghost;
+  const shot = {
+    t: G.t, rainRun: G.rainRun, nightRun: G.nightRun, driftPhase: G.driftPhase,
+    player: { worldY: p.worldY, slot: p.slot, slotFrom: p.slotFrom, slotT: p.slotT, speed: p.speed, offRoad: p.offRoad, over60: p.over60 },
+    controls: { indL: c.indL, indR: c.indR, lights: c.lights, wipers: c.wipers },
+    env: { rain: G.env.rain }, overtake: { state: G.overtake.state },
+    bends: G.bends.slice(), sideRoads: G.sideRoads.slice(),       // these never change once placed
+    walkers: G.walkers.map(w => ({ ...w })), traffic: G.traffic.map(v => ({ ...v })),
+    cues: G.cues.map(q => ({ ...q, def: q.def.id, car: !!q.car })),
+    ghost: g && { ...g, cue: g.cue.n }
+  };
+  G.tape.push(shot);
+  while (G.tape[0].t < G.t - CLIP) G.tape.shift();
+  for (const clip of Object.values(G.clips)) if (G.t <= clip.at + CLIP) clip.frames.push(shot);
+}
+/* kind: 'crash', 'hazard', 'cue' (signs and zones) or 'fault'. Only the first of each counts. */
+function moment(kind, about){
+  if (G.clips[kind]) return;
+  const until = G.t - (kind === 'crash' ? BEFORE_CONTACT : 0);    // contact itself is never shown
+  G.clips[kind] = { at: G.t, ...about, frames: G.tape.filter(f => f.t <= until) };
+}
+/* The clip to show, with what went wrong and the right move. Null if nothing was lost. */
+function worstMoment(){
+  for (const kind of ['crash', 'hazard', 'cue', 'fault']) {
+    const clip = G.clips[kind];
+    if (!clip || !clip.frames.length) continue;
+    if (kind === 'crash') return { kind, frames: clip.frames, why: t(G.crashed.reason), tip: t(clip.tip) };
+    if (kind === 'fault') return { kind, frames: clip.frames, why: t('fault.' + clip.id), tip: t('fault.' + clip.id) };
+    const lost = G.lost.find(l => l.n === clip.n);                // a zone the run ended in was never judged
+    if (lost) return { kind, frames: clip.frames, tip: t('tip.' + clip.id),
+                       why: t('cue.' + clip.id) + '. ' + t(lost.why, { n: lost.limit }) };
+  }
+  return null;
 }
 
 function ctxFor(cue){ return { player: G.player, controls: G.controls, cue, t: G.t }; }
@@ -1580,6 +1682,7 @@ function loseCue(cue){
   else if (d.kind === 'hazard') why = 'why.reached';
   G.faults++;
   G.lost.push({ n: cue.n, id: d.id, why, limit: n, t: G.t });
+  moment(d.cat === 'hazard' ? 'hazard' : 'cue', { n: cue.n, id: d.id });
   flash(d.tip, '#ff5f57');
 }
 
@@ -1652,10 +1755,12 @@ function checkCollisions(){
     if (touching(me, vehicleBox(v)))
       return crash(v.dir === -1 ? 'crash.headOn'
                  : v.kind === 'overtaker' || v.kind === 'reckless' ? 'crash.passing'
-                 : v.bike ? 'crash.moto' : 'crash.rear');
+                 : v.bike ? 'crash.moto' : 'crash.rear',
+                   v.kind === 'reckless' ? 'tip.reckless' : v.kind === 'overtaker' ? 'fault.F4'
+                 : v.dir === -1 ? 'right.headOn' : 'right.rear');
   }
   if (G.walkers.some(w => touching(me, walkerBox(w))))
-    return crash('crash.person');
+    return crash('crash.person', 'fault.F1');
   for (const cue of G.cues) {
     const d = cue.def;
     if (d.kind !== 'hazard' || cue.hit || !hazardBoxes(cue).some(b => touching(me, b))) continue;
@@ -1666,7 +1771,7 @@ function checkCollisions(){
       G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
       loseCue(cue);
     } else if (fatal && !cue.scored) scoreCue(cue);    // the cue you crashed on is a lost cue
-    if (fatal) return crash(d.crash);
+    if (fatal) return crash(d.crash, 'tip.' + d.id);
     flash(d.tip, '#ff5f57');
     p.speed = Math.max(0, p.speed - 18);
   }
@@ -1683,6 +1788,7 @@ function scoredFault(id){
   if (last !== undefined && G.t - last < CONFIG.faultEvery) return;
   G.lastFault[id] = G.t;
   G.scoredFaults.push({ id, t: G.t, n: G.completed });
+  moment('fault', { id });
   G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
   fault(t('fault.' + id));
 }
@@ -1690,9 +1796,10 @@ function fault(msg){ G.faults++; flash(msg, '#f7b955'); }
 function flash(text, color){ G.flash = { text, color, until: G.t + 3 }; }      // the tip bar
 function hint(text, color){ if (!G.flash) flash(text, color); }                // never hides a tip
 /* Touching something is a crash. Every other early ending is a failed test. */
-function crash(reason){
+function crash(reason, tip){
   if (G.phase !== 'running') return;
   G.crashed = { reason, cue: G.completed };
+  if (tip) moment('crash', { tip });
   finish(reason);
 }
 function endRun(reason){ if (G.phase === 'running') finish(reason); }
@@ -1734,6 +1841,17 @@ function litAt(worldY){
   return clamp(Math.min(x, LIT - x) / RAMP, 0, 1);
 }
 function lampSide(worldY){ return (Math.floor(worldY / LAMP_SPACING) % 2) ? 1 : -1; }
+/* Calls fn for every lamp near the screen. None stand in a side road, or across a sign or the
+   name over a hazard. */
+function lamps(fn){
+  along(LAMP_SPACING, (w, y) => {
+    const lit = litAt(w), right = lampSide(w) > 0;
+    if (lit <= 0 || G.sideRoads.some(s => Math.abs(s.y - w) < 125)) return;
+    if (right && G.cues.some(c => c.def.face ? w > c.worldY - 130 && w < c.worldY + 60
+                                : c.def.kind === 'hazard' && Math.abs(w - c.worldY - 66) < 30)) return;
+    fn(lit, y, roadX(right ? ROAD_W + 16 : -16, w), roadX(right ? ROAD_W - 62 : 46, w));
+  });
+}
 
 /* A piece of the road surface, from xa to xb across it and wa to wb along it,
    bent with the road. Everything painted on the road is made of these. */
@@ -1854,14 +1972,26 @@ function drawCrash(){
   wrapText(t(G.crashed.reason), W - 130).forEach((line, i) => ctx.fillText(line, W / 2, y + 36 + i * 32));
 }
 function render(){
+  if (PLAY) return playReplay();
   if (G.crashed) return drawCrash();
+  drawScene();
+  drawOverlays();
+  updateHud();
+}
+function drawScene(){
   const W = CONFIG.W, H = CONFIG.H, p = G.player;
   setCamera();
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = SCENE.ground; ctx.fillRect(0, 0, W, H);
 
+  const px = slotCenterX(currentSlotF(), p.worldY) + (p.offRoad > 0 ? Math.sin(G.t * 40) * 6 : 0);
+  const litUp = G.nightRun && G.controls.lights;
   drawRoad();
+  if (G.rainRun) drawWet();
   drawPosts();
+  // with the lights on, the dark lies on the ground only: everything you can hit or must
+  // obey is drawn over it, as bright as by day
+  if (litUp) drawNight(px, roadAngle(p.worldY), true);
 
   for (const cue of G.cues) if (cue.def.zone) drawZone(cue);
   for (const cue of G.cues) if (cue.boxStart !== null) drawStopBox(cue);
@@ -1873,7 +2003,7 @@ function render(){
     const y = screenY(v.worldY);
     if (y < -140 || y > H + 140) continue;
     drawVehicle(slotCenterX(v.slot, v.worldY) + v.off, y, v.hue,
-                roadAngle(v.worldY) + v.yaw + (v.dir === -1 ? Math.PI : 0), v.bike, { ind: v.ind });
+                roadAngle(v.worldY) + v.yaw + (v.dir === -1 ? Math.PI : 0), v.bike, { ind: v.ind, lit: G.nightRun });
   }
 
   for (const cue of G.cues) {
@@ -1884,17 +2014,14 @@ function render(){
   }
 
   // --- player ----------------------------------------------------------
-  const px = slotCenterX(currentSlotF(), p.worldY) + (p.offRoad > 0 ? Math.sin(G.t * 40) * 6 : 0);
   drawVehicle(px, PLAYER_SCREEN_Y, '#e8eaf2', roadAngle(p.worldY), VEHICLE === 'moto',
               { isPlayer: true, ind: G.controls.indL ? 'L' : G.controls.indR ? 'R' : null });
 
+  if (G.nightRun && !litUp) drawNight(px, 0, false);
   if (G.env.rain > 0) drawRain(G.env.rain * (G.controls.wipers ? 0.35 : 1));
 
   /* --- the lamps themselves, overhead so they sit above the traffic ---- */
-  along(LAMP_SPACING, (w, y) => {
-    const lit = litAt(w), right = lampSide(w) > 0;
-    if (lit <= 0 || G.sideRoads.some(s => Math.abs(s.y - w) < 125)) return;
-    const baseX = roadX(right ? ROAD_W + 16 : -16, w), headX = roadX(right ? ROAD_W - 62 : 46, w);
+  lamps((lit, y, baseX, headX) => {
     ctx.globalAlpha = 0.4 + 0.5 * lit;
     ctx.strokeStyle = '#8b8372'; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.moveTo(baseX, y); ctx.lineTo(headX, y); ctx.stroke();
@@ -1906,7 +2033,39 @@ function render(){
   });
 
   if (G.overtake.state === 'warn' || G.cues.some(c => c.cut && !c.car && c.clock !== null)) drawRearArrow(px);
-  drawHUDOverlays();
+}
+
+/* Night: the dark is laid over the picture in thin layers, each with a hole for the
+   headlights' beam, narrower every time. That gives the beam its soft edge, and costs a
+   phone less than half of what one ready-made picture of darkness did. */
+const BEAM = 600, BEAM_LAYERS = 6, DARK = 0.8;
+function drawNight(x, angle, beam){
+  const n = beam ? BEAM_LAYERS : 1, c = Math.cos(angle), k = Math.sin(angle), front = CONFIG.carH / 2;
+  const at = (u, v) => ctx.lineTo(x + u * c - v * k, PLAYER_SCREEN_Y + u * k + v * c);        // from the car, turned with it
+  ctx.fillStyle = 'rgba(13,16,30,' + (1 - Math.pow(1 - DARK, 1 / n)) + ')';
+  for (let i = 0; i < n; i++) {
+    const near = 36 - i * 4, wide = 240 - i * 24;
+    ctx.beginPath();
+    if (beam) { at(-near, -front); at(-wide, -front - BEAM); at(wide, -front - BEAM); at(near, -front); ctx.closePath(); }
+    ctx.rect(0, 0, CONFIG.W, CONFIG.H);
+    ctx.fill('evenodd');
+  }
+  lamps((lit, y, baseX, headX) => {                   // the pool of light under each street lamp
+    const pool = ctx.createRadialGradient(headX, y, 4, headX, y, 90);
+    pool.addColorStop(0, 'rgba(255,226,150,' + 0.34 * lit + ')'); pool.addColorStop(1, 'rgba(255,226,150,0)');
+    ctx.fillStyle = pool; ctx.fillRect(headX - 90, y - 90, 180, 180);
+  });
+}
+/* A rain run's road: darker, with the sky shining in the wet patches. */
+function drawWet(){
+  band(DRIVE_X0, DRIVE_X1, -1e9, 1e9, 'rgba(22,32,52,.34)');
+  along(90, (w, y) => {
+    const n = Math.abs(Math.round(w / 90)), x = DRIVE_X0 + 30 + n * 83 % (DRIVE_X1 - DRIVE_X0 - 60);
+    ctx.save(); ctx.translate(roadX(x, w), y); ctx.rotate(roadAngle(w));
+    ctx.fillStyle = 'rgba(196,214,240,.15)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 14 + n % 3 * 7, 40 + n % 4 * 12, 0, 0, 7); ctx.fill();
+    ctx.restore();
+  });
 }
 
 /* "Someone is behind you and about to pass", beside the car. */
@@ -1978,34 +2137,43 @@ function drawGhost(){
   ctx.restore();
 }
 function drawLesson(){
-  const l = lessonShowing();
-  if (!l) return;
+  const l = lessonShowing(), run = startCard();
+  if (l) drawCard(t('road.lesson', { n: l.n / 10 }), t('lesson.' + l.n / 10));
+  else if (run) drawCard(t(run === 'rain' ? 'cue.rain' : 'home.night').toUpperCase(), t('run.' + run));
+}
+/* A card over the road ahead: a title, then up to four lines as large as fit. */
+function drawCard(title, text){
   const [x0, y0, x1, y1] = LAYOUT.lesson, cx = (x0 + x1) / 2;
   ctx.save();
   ctx.fillStyle = 'rgba(36,33,29,.95)'; roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 14); ctx.fill();
   ctx.strokeStyle = SCENE.centre; ctx.lineWidth = 3; ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = SCENE.centre; ctx.font = font(800, 20); ctx.fillText(t('road.lesson', { n: l.n / 10 }), cx, y0 + 28);
-  ctx.fillStyle = SCENE.line; ctx.font = font(700, 25);
-  const lines = wrapText(t('lesson.' + l.n / 10), x1 - x0 - 36);
-  lines.forEach((line, i) => ctx.fillText(line, cx, y0 + 94 + (i - (lines.length - 1) / 2) * 33));
+  ctx.fillStyle = SCENE.centre; ctx.font = font(800, 20); ctx.fillText(title, cx, y0 + 28);
+  ctx.fillStyle = SCENE.line;
+  let size = 25, lines;
+  do { ctx.font = font(700, size); lines = wrapText(text, x1 - x0 - 36); size--; } while (lines.length > 3 && size >= 20);
+  const step = lines.length > 3 ? 27 : 33;
+  lines.forEach((line, i) => ctx.fillText(line, cx, y0 + 94 + (i - (lines.length - 1) / 2) * step));
   ctx.restore();
 }
 
-function drawHUDOverlays(){
+function drawOverlays(){
   drawGhost();
   drawLesson();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const zc = G.cues.find(c => c.state === 'inzone');
-  if (zc) {
-    const z = zc.def.zone, bad = zc.violated || !zc.def.ok(ctxFor(zc));
+  const strip = (text, bad) => {
     const [x0, y0, x1, y1] = LAYOUT.zone;
     ctx.fillStyle = bad ? '#B23A2B' : 'rgba(36,33,29,.94)';
     roundRectOn(ctx, x0, y0, x1 - x0, y1 - y0, 8); ctx.fill();
     ctx.fillStyle = SCENE.line;
-    fitText(G.player.speed > z.limit ? t('road.fast', { n: z.limit })
-            : bad && zc.def.act ? t('road.wipers') : zc.def.hud, (x0 + x1) / 2, (y0 + y1) / 2 + 1, x1 - x0 - 16, 24);
-  }
+    fitText(text, (x0 + x1) / 2, (y0 + y1) / 2 + 1, x1 - x0 - 16, 24);
+  };
+  if (zc) {
+    const z = zc.def.zone, bad = zc.violated || !zc.def.ok(ctxFor(zc));
+    strip(G.player.speed > z.limit ? t('road.fast', { n: z.limit })
+        : bad && zc.def.act ? t('road.wipers') : zc.def.hud, bad);
+  } else if (G.player.over60 > 0) strip(t('road.fast', { n: CONFIG.wetNightLimit }), true);     // 2 s to slow down: F7
   for (const f of G.float) {
     const k = (G.t - f.at);
     ctx.globalAlpha = 1 - k;
@@ -2015,8 +2183,10 @@ function drawHUDOverlays(){
     ctx.globalAlpha = 1;
   }
   if (G.flash) drawTip(G.flash);
-
-  document.getElementById('hSpeed').textContent = Math.round(G.player.speed);
+}
+function showSpeed(){ document.getElementById('hSpeed').textContent = Math.ceil(G.player.speed); }      // up, so 30 never means 30.4
+function updateHud(){
+  showSpeed();
   document.getElementById('hCue').textContent = Math.min(G.completed, CONFIG.totalCues);
   document.getElementById('hScore').textContent =
     G.judged >= CONFIG.minCuesForScore ? pct() + '%' : '—';
@@ -2085,7 +2255,7 @@ function drawBikeBody(hue, isPlayer){
   roundRectOn(ctx, -w * 0.22, -h * 0.22, w * 0.44, w * 0.17, 2); ctx.fill();
 }
 
-function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null, roof = false } = {}){
+function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null, roof = false, lit = false } = {}){
   const [w, h] = vehicleSize(bike);
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle);        // always drawn nose-up, then turned
   if (bike) {
@@ -2100,6 +2270,7 @@ function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null, roo
     // a pale roof, so a hazard stands out at least 3:1 from the dark road
     if (roof) { ctx.fillStyle = SCENE.line; roundRectOn(ctx, -14, -6, 28, 30, 5); ctx.fill(); }
   }
+  if (lit) carLights(w, h);
   if (isPlayer && G.controls.lights) {
     const g = ctx.createLinearGradient(0, -h/2, 0, -h/2 - 160);
     g.addColorStop(0, 'rgba(255,240,180,.28)'); g.addColorStop(1, 'rgba(255,240,180,0)');
@@ -2114,6 +2285,18 @@ function drawVehicle(x, y, hue, angle, bike, { isPlayer = false, ind = null, roo
     if (!isPlayer) ctx.fillRect(ix, h/2 - 19, 7, 13);        // seen from behind
   }
   ctx.restore();
+}
+
+/* Other vehicles at night: pale lights with a short beam in front, red ones behind. */
+function carLights(w, h){
+  const x = w / 2 - (w > 30 ? 8 : w / 2), g = ctx.createLinearGradient(0, -h / 2, 0, -h / 2 - 90);
+  g.addColorStop(0, 'rgba(255,240,180,.4)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(-w * 0.9, -h / 2 - 90); ctx.lineTo(w * 0.9, -h / 2 - 90); ctx.lineTo(w / 2, -h / 2); ctx.fill();
+  for (const side of x ? [-x, x] : [0]) {
+    ctx.fillStyle = '#FFF3C4'; ctx.fillRect(side - 5, -h / 2 - 1, 10, 5);
+    ctx.fillStyle = '#FF4A3D'; ctx.fillRect(side - 5, h / 2 - 4, 10, 5);
+  }
 }
 
 /* A speed bump (túmulo) across all three lanes, in yellow and dark blocks. */
@@ -2242,7 +2425,7 @@ function drawActor(cue, part, x, y){
   if (kind === 'turner' || kind === 'nosing') {
     const a = part.a + roadAngle(cue.worldY);
     if (cue.tuk) return drawTuk(x, y, cue.hue, a);
-    return drawVehicle(x, y, cue.hue, a, false, { roof: true, ind: kind === 'turner' ? 'L' : null });
+    return drawVehicle(x, y, cue.hue, a, false, { roof: true, ind: kind === 'turner' ? 'L' : null, lit: G.nightRun });
   }
   if (kind === 'person' || kind === 'stepout') return drawPerson(x, y, cue.def.slow && part.still ? 0 : t, kind === 'person' ? '#2E7D8C' : '#B23A2B', 1, SCENE.line);
   if (kind === 'child') return drawPerson(x, y, cue.clock === null ? 0 : t * 1.5, '#E3A72C', 0.72, SCENE.line);
@@ -2279,6 +2462,7 @@ function drawTuk(x, y, hue, a){
   ctx.fillStyle = hue; ctx.beginPath(); ctx.moveTo(-8, -32); ctx.lineTo(8, -32); ctx.lineTo(19, -8); ctx.lineTo(19, 38); ctx.lineTo(-19, 38); ctx.lineTo(-19, -8); ctx.closePath(); ctx.fill();
   ctx.fillStyle = SCENE.line; roundRectOn(ctx, -15, -4, 30, 36, 5); ctx.fill();
   ctx.fillStyle = 'rgba(10,14,22,.75)'; roundRectOn(ctx, -11, -20, 22, 10, 3); ctx.fill();
+  if (G.nightRun) carLights(22, 80);
   ctx.restore();
 }
 
@@ -2464,6 +2648,8 @@ function roundRectOn(c, x, y, w, h, r){
   c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 function drawRain(a){
+  // without wipers a rainy windscreen is hard to see through
+  if (G.rainRun && !G.controls.wipers) { ctx.fillStyle = 'rgba(150,166,190,.28)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H); }
   ctx.strokeStyle = `rgba(180,205,255,${0.28 * a})`; ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (let i = 0; i < 90; i++) {
@@ -2472,6 +2658,42 @@ function drawRain(a){
   }
   ctx.stroke();
 }
+
+/* --- the replay: "Ver mi peor momento" ------------------------------------
+ * A recorded picture has the same shape as G, so the game's own drawing shows it: G is
+ * swapped for the picture, drawn, and put back. The real run is never read or changed. */
+const REPLAY_SPEED = 0.75;
+let PLAY = null;                                    // { frames, why, tip, t, at, scroll } while it shows
+function drawReplay(shot, flash){
+  const run = G, cues = shot.cues.map(q => ({ ...q, def: CUE_LIBRARY.find(d => d.id === q.def) }));
+  const seen = shot.ghost && cues.find(q => q.n === shot.ghost.cue);
+  G = { ...shot, cues, ghost: seen ? { ...shot.ghost, cue: seen } : null, lessons: [], float: [], flash };
+  try { drawScene(); drawOverlays(); showSpeed(); } finally { G = run; }
+}
+function playReplay(){
+  const f = PLAY.frames;
+  while (PLAY.at < f.length - 1 && f[PLAY.at + 1].t <= PLAY.t) PLAY.at++;
+  const over = PLAY.t >= f[f.length - 1].t;
+  drawReplay(f[PLAY.at], over ? { text: PLAY.tip, color: '#43d17c' } : { text: PLAY.why, color: '#ff5f57' });
+}
+function setReplay(play){ PLAY = play; stage.classList.toggle('replay', !!play); }
+function rewind(){ PLAY.t = PLAY.frames[0].t; PLAY.at = 0; }
+function openReplay(){
+  const worst = worstMoment();
+  if (!worst) return;
+  const scroll = document.getElementById('scEnd').scrollTop;
+  hideAll(); setReplay({ ...worst, scroll }); rewind();
+  document.getElementById('btnReplayBack').focus();
+}
+function closeReplay(){
+  const { scroll } = PLAY;
+  setReplay(null); show('scEnd');
+  document.getElementById('scEnd').scrollTop = scroll;            // back where the button is
+  document.getElementById('btnReplay').focus({ preventScroll: true });
+}
+document.getElementById('btnReplay').addEventListener('click', openReplay);
+document.getElementById('btnReplayAgain').addEventListener('click', rewind);
+document.getElementById('btnReplayBack').addEventListener('click', closeReplay);
 
 /* --- 8. SCORING, SCREENS, GUIDE --------------------------------------- */
 /* Points for the cues judged so far, less one per driving fault. */
@@ -2536,6 +2758,9 @@ async function showCode(score){
   $('eCodeNote').textContent = t(code ? 'end.codeNote' : 'end.codeFail');
 }
 
+function vehicleAndWeather(){                                      // "Carro de noche"
+  return [t('home.' + VEHICLE), G.nightRun ? t('end.night') : G.rainRun ? t('end.rain') : ''].filter(Boolean).join(' ');
+}
 function finish(reason){
   if (G.phase === 'over') return;
   G.phase = 'over';
@@ -2552,9 +2777,13 @@ function finish(reason){
     : r.passed ? t('end.passNote') : t('end.failNote', { n: CONFIG.passMark });
   $('eSub').textContent = [enough ? t('end.points', { p: G.points, n: G.judged }) : t('end.few'),
     G.scoredFaults.length ? t('end.minus', { n: G.scoredFaults.length }) : '',
-    t('home.' + VEHICLE), t('end.run', { run: G.run })].filter(Boolean).join(' · ');
+    vehicleAndWeather(), t('end.run', { run: G.run })].filter(Boolean).join(' · ');
   $('eCode').classList.add('hidden');
   if (r.discount) showCode(p);
+  const unlocked = r.passed && !NIGHT.open;                        // the first pass opens the night drive
+  if (unlocked) { NIGHT.open = true; remember('nightUnlocked', '1'); showNight(); }
+  $('eNew').classList.toggle('hidden', !unlocked);
+  $('btnReplay').classList.toggle('hidden', !worstMoment());
   $('eShare').classList.toggle('hidden', !enough);
   $('eShareNote').textContent = $('eCopyNote').textContent = $('ePostNote').textContent = '';
   G.result = r;
@@ -2598,7 +2827,7 @@ function finish(reason){
     sid: G.sid, ts: Date.now(), name: null,
     vehicle: VEHICLE, cues: G.judged, pct: enough ? p : 0,
     timeLeft: r.finished ? Math.max(0, CONFIG.timeLimit - G.t) : 0,
-    finished: r.finished, passed: r.passed,
+    finished: r.finished, passed: r.passed, night: G.nightRun, rain: G.rainRun,
     ended: reason || 'completed'
   });
   showBest();
@@ -2659,7 +2888,7 @@ async function drawShareCard({ score, passed, discount }, nick){
   };
   if (passed) badge(t('end.passed'), '#2E6A4C', '#FBF8F2');
   if (discount) badge(t('share.badge'), '#E3A72C', '#24211D');
-  write([t('home.' + VEHICLE), honduranDate()].join(' · '), M, passed ? 1062 : 962, '600 42px Archivo', '#3E3931');
+  write([vehicleAndWeather(), honduranDate()].join(' · '), M, passed ? 1062 : 962, '600 42px Archivo', '#3E3931');
   // a stretch of the game's road
   c.fillStyle = '#3E3931'; c.fillRect(0, 1130, W, 220);
   c.fillStyle = '#FBF8F2'; c.fillRect(0, 1138, W, 5);
@@ -2720,7 +2949,7 @@ function show(id){
   for (const s of SCREENS) document.getElementById(s).classList.toggle('hidden', s !== id);
   document.getElementById(id).scrollTop = 0;
 }
-function hideAll(){ for (const s of [...SCREENS, ...SHEETS]) document.getElementById(s).classList.add('hidden'); }
+function hideAll(){ setReplay(null); for (const s of [...SCREENS, ...SHEETS]) document.getElementById(s).classList.add('hidden'); }
 function openSheet(id){ document.getElementById(id).classList.remove('hidden'); document.getElementById(id).scrollTop = 0; }
 function closeSheets(){ for (const s of SHEETS) document.getElementById(s).classList.add('hidden'); }
 
@@ -2814,7 +3043,7 @@ async function askBoard(query, row){
 let BOARD_TAB = 'month', MINE = null;                               // MINE: what this visit has posted
 const BOARD = { month: { state: 'none' }, all: { state: 'none' } };
 function boardQuery(tab){
-  return '?select=nickname,score,vehicle,created_at&order=score.desc,created_at.asc&limit=100'
+  return '?select=nickname,score,vehicle,night,rain,created_at&order=score.desc,created_at.asc&limit=100'
     + (tab === 'month' ? '&created_at=gte.' + honduranDate().slice(0, 7) + '-01T06:00:00Z' : '');      // 00:00 in Honduras
 }
 /* Each nickname once, with its best score: the rows already come best first. */
@@ -2843,7 +3072,13 @@ function showBoard(){
     const mine = MINE && r.nickname === MINE.nickname && r.score === MINE.score;
     const li = add(host, 'li', 'rank' + (mine ? ' me' : ''), '');
     add(li, 'span', 'pos', i + 1 + '.'); add(li, 'span', 'who', r.nickname);
-    add(li, 'span', 'veh2', t(r.vehicle === 'moto' ? 'home.moto' : 'home.car')); add(li, 'span', 'pts', r.score + '%');
+    const veh = add(li, 'span', 'veh2', t(r.vehicle === 'moto' ? 'home.moto' : 'home.car'));
+    if (r.night || r.rain) {                         // a small moon or raindrop
+      const icon = add(veh, 'i', '', '');
+      icon.setAttribute('role', 'img'); icon.setAttribute('aria-label', t(r.night ? 'end.night' : 'end.rain'));
+      icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-' + (r.night ? 'moon' : 'drop') + '"/></svg>';
+    }
+    add(li, 'span', 'pts', r.score + '%');
   });
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { BOARD_TAB = b.dataset.tab; loadBoard(BOARD_TAB); }));
@@ -2899,6 +3134,9 @@ document.getElementById('btnPost').addEventListener('click', postScore);
 function restart(){
   G = newState();
   G.phase = 'running';
+  G.nightRun = NIGHT.on;
+  G.rainRun = !NIGHT.on && (TEST.rain || (SESSIONS.length > 0 && Math.random() < CONFIG.rainChance));
+  G.env.rain = G.rainRun ? 1 : 0;
   brakeTouch = gasTouch = false;
   releaseGas(); releaseBrake();          // clear the latch AND its lit state
   held.up = held.down = held.left = held.right = false;
@@ -2918,6 +3156,7 @@ document.getElementById('btnStart').addEventListener('click', startRun);
 document.getElementById('btnAgain').addEventListener('click', restart);
 document.getElementById('btnResume').addEventListener('click', resume);
 document.getElementById('btnHome').addEventListener('click', goHome);
+document.getElementById('btnEndHome').addEventListener('click', goHome);
 document.getElementById('btnPause').addEventListener('click', pause);
 /* Backgrounding the tab should always pause. A bare `blur` should not when we
    are framed: inside the arcade iframe focus leaves for reasons the player did
@@ -3031,8 +3270,25 @@ document.querySelectorAll('[data-veh]').forEach(b => {
   });
 });
 
+/* The night drive: a switch next to the vehicles, hidden until the first passed run. */
+const NIGHT = { open: false, on: false };
+function showNight(){
+  const b = document.getElementById('btnNight');
+  b.classList.toggle('hidden', !NIGHT.open); document.getElementById('pick').classList.toggle('three', NIGHT.open);
+  b.setAttribute('aria-pressed', NIGHT.on);
+}
+document.getElementById('btnNight').addEventListener('click', () => { NIGHT.on = !NIGHT.on; showNight(); });
+/* Only while the version ends in -dev: ?lluvia makes every run rainy, ?noche opens the night drive. */
+const TEST = { rain: false };
+if (VERSION.endsWith('-dev')) {
+  TEST.rain = /[?&]lluvia\b/.test(location.search);
+  NIGHT.open = /[?&]noche\b/.test(location.search);
+}
+
 /* --- boot -------------------------------------------------------------- */
 loadSessions();
+if (recall('nightUnlocked') === '1' || SESSIONS.some(s => s.passed)) NIGHT.open = true;
+showNight();
 G = newState();
 place('hud', LAYOUT.hud);
 place('btnPause', LAYOUT.pause);

@@ -247,6 +247,45 @@ Checked against the real board: it refuses a score of 101, bad nicknames, unknow
 
 **Tests:** `tests/board-tests.js` (new, 39 checks) uses a fake server and never touches the real board.
 
+## WP7 — Rain, night drive and replay (2026-12-12)
+
+**What changed**
+
+- **Rain run:** 1 run in 4, chosen in `restart()`. Wet road, `rainBrake` 22, wipers stay on.
+- **Night run:** a switch on the home screen, hidden until the first pass (`roadsense.nightUnlocked`). It works with car or motorcycle. `drawNight()` darkens the ground only, so hazards and signs keep their daytime colours; with the lights off it covers everything.
+- **60 km/h** in both (`wetNightLimit`, `openLimit()`). A red strip shows as soon as you pass it; F7 costs the point after 2 s.
+- **Replay:** `record()` keeps the last 3 s, 30 pictures a second. `moment()` saves a clip the first time something goes wrong, and `worstMoment()` picks which one to show. `drawReplay()` swaps `G` for a recorded picture, draws with the game's own code and puts `G` back.
+- **End screen:** "Inicio" next to "Jugar otra vez". There was no way back to the home screen before.
+- **Street lamps** no longer stand across a sign or a hazard's name.
+- **Speed display** rounds up, so it never says 30 when you are at 30.4 and losing the point.
+
+**60 is the game's limit, not the law.** Exam question J-004 marks "60 km/h, el límite que rige de noche" as wrong: the law asks for a speed that lets you stop within what you can see (NC 3 §2.2). So the texts give the reason first and say "en este juego, 60 o menos". Keep that wording.
+
+**Where this differs from the change order** (approved in the WP7 plan)
+
+| Order | Built | Why |
+|---|---|---|
+| Record the whole run at 10 per second, 3,000 at most | 30 per second, only around each possible worst moment: 440 at most in the tests | 420 s at 10 per second is 4,200; 10 per second in slow motion looks jerky |
+| Record a list of drawn shapes | Record the state of the road and draw it with the game's code | It looks exactly like the game |
+| A zone's moment is its end | When the limit was first broken | The end of the zone shows nothing wrong |
+| Rain runs leave out `rain` and `slippery` | Also the 80 sign, in rain and night runs | 80 on the sign while 60 costs a point |
+| 25% of runs | Never a phone's first run | Learn the normal game first |
+| Wipers stay on in rain | Lights too, if switched on. Not required | Car 5: low beams in the rain, always |
+| Night opens at the first pass | A passed run already saved on the phone counts too | |
+
+**Test addresses, only while `VERSION` ends in `-dev`:** `?lluvia` makes every run rainy, `?noche` shows the Noche tile. **WP9: the release version must not end in `-dev`.**
+
+**Measured:** the slowest of 20 timid drivers needed 395 s in rain and 400 s at night, of 420. Drawing a night frame takes about 18 ms with the processor slowed 4× and no graphics chip (6 ms by day). **Not yet tested on a real phone.**
+
+**Tests added or changed**
+
+- `tests/extras-tests.js` (new, 85 checks).
+- `tests/fairness-tests.js`: every hazard and the stop line again at 60, on a wet road and at night (49 checks).
+- `tests/browser.js`: rain is off in all tests except where a test turns it on, because it comes by chance.
+- `tests/driver.js`: the scripted driver switches on wipers or lights and allows for wet brakes.
+- `tests/board-tests.js`: the board now also asks for `night` and `rain`, to show a moon or a raindrop.
+- `tests/screen-tests.js`, `tests/layout-tests.js`: three tiles, the new buttons and the new texts.
+
 ## v1 tests updated because a rule changed
 
 All in `tests/scoring-tests.js`, WP3. Still 17 cases.
@@ -275,6 +314,8 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 | WP4 | Codes expire after 30 days (confirmed by Norman) |
 | WP5 | A crash holds its last picture for 1.5 s |
 | WP5 | A run with fewer than 10 judged cues has no score, so nothing to share |
+| WP7 | It never rains at night. The `rain` stretch can still come up in a night run |
+| WP7 | The start card stays 3 s, or up to 5 s while the wipers or lights it asks for are off |
 | WP4 | In "Tus 3 lecciones", cues that share a tip count as one lesson (left and right bend, for example) |
 | WP4 | The checking page ignores case and spaces, and reads O as 0, I and L as 1 |
 

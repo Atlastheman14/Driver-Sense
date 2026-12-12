@@ -19,7 +19,7 @@ async function main(){
     for (const d of CUE_LIBRARY) for (const [v, brakes] of [['car', 1], ['moto', 1.1]])
       for (const [when, from] of [['dry', 80], ['rain', 60], ['night', 60]]) {
         const target = d.kind === 'stop' ? 0 : d.zone ? d.zone.limit : d.limit || d.slow || (d.id === 'pothole' ? 30 : from);
-        const brake = CONFIG.brake * brakes * (when === 'rain' ? 22 / 32 : 1);          // rain brakes: WP7
+        const brake = (when === 'rain' ? CONFIG.rainBrake : CONFIG.brake) * brakes;
         const need = Math.max(0, from * from - target * target) * K / (2 * brake);
         const spare = (d.openDist - need) / (from * K);
         if (spare < 1) out.push([d.id, v, when, +spare.toFixed(2)]);
@@ -30,11 +30,11 @@ async function main(){
 
   /* 200 approaches each. The good driver does nothing for a whole second after the
      warning, then brakes to the target and stays in lane. The other just holds 80. */
-  const approach = (id, how) => page.evaluate(([id, how]) => {
-    const out = { points: 0, touched: 0, crashed: 0, wrongSpeed: 0, n: 200 };
+  const approach = (id, how, when = 'dry') => page.evaluate(([id, how, when]) => {
+    const out = { points: 0, touched: 0, crashed: 0, wrongSpeed: 0, n: 200 }, cruise = when === 'dry' ? 80 : CONFIG.wetNightLimit;
     for (let i = 0; i < 200; i++) {
       VEHICLE = i % 2 ? 'moto' : 'car';
-      emptyRoad(80); G.driftPhase = i;
+      emptyRoad(cruise); G.driftPhase = i; G.rainRun = when === 'rain'; G.nightRun = when === 'night'; G.startChecked = true;
       const c = addCue(id, 1300 + (i % 40) * 3);
       let opened = null;
       simulate(() => {
@@ -42,15 +42,15 @@ async function main(){
         const late = opened !== null && G.t - opened >= 1;
         if (how === 'brake' && late) { held.down = G.player.speed > (c.def.slow || 30); return; }   // down to the limit, no lower
         if (how === 'round' && late) steer(c.endY - G.player.worldY > -110 ? 1 : 0);
-        G.player.speed = 80;
-      }, { seconds: 14, until: () => c.scored && G.player.worldY > c.endY + 140 });
+        G.player.speed = cruise;
+      }, { seconds: 16, until: () => c.scored && G.player.worldY > c.endY + 140 });
       if (c.won) out.points++;
       if (c.hit) out.touched++;
       if (G.crashed) out.crashed++;
     }
     VEHICLE = 'car';
     return out;
-  }, [id, how]);
+  }, [id, how, when]);
 
   console.log('\nHazards that move: 200 approaches each');
   for (const id of ['dog', 'chickens', 'pedLaneStep', 'centreTurner', 'sideRoad', 'pedestrian', 'child']) {
@@ -67,6 +67,22 @@ async function main(){
     check(id + ': holding 80 in the lane always loses it', bad.points, 0);
   }
   check('pothole: rolling over it at 30 also wins', (await approach('pothole', 'brake')).points, 200);
+
+  for (const when of ['rain', 'night']) {
+    console.log('\n' + (when === 'rain' ? 'On a wet road' : 'At night') + ', at 60: 200 approaches each');
+    for (const id of ['dog', 'chickens', 'pedLaneStep', 'centreTurner', 'sideRoad', 'pedestrian', 'child', 'pothole', 'cones', 'stopped']) {
+      const good = await approach(id, id === 'cones' || id === 'stopped' ? 'round' : 'brake', when), bad = await approach(id, 'hold', when);
+      check(id + ': a full second to react is enough; not reacting loses it', [good.points, good.touched, bad.points], [200, 0, 0]);
+    }
+    check('stop line: braking after a full second stops inside the box', await page.evaluate(when => { let won = 0;
+      for (let i = 0; i < 100; i++) { VEHICLE = i % 2 ? 'moto' : 'car'; emptyRoad(60); G.rainRun = when === 'rain'; G.nightRun = when === 'night'; G.startChecked = true;
+        const c = addCue('stopline', 1300 + i); let opened = null;
+        simulate(() => { const p = G.player; if (c.state !== 'pending' && opened === null) opened = G.t; if (opened === null || G.t - opened < 1) { p.speed = 60; return; }
+          if (c.stoppedInBox) { held.down = false; p.speed = 20; return; }
+          const brake = (when === 'rain' ? CONFIG.rainBrake : CONFIG.brake) * (VEHICLE === 'moto' ? 1.1 : 1), room = (c.boxStart + c.boxEnd) / 2 - p.worldY;
+          held.down = p.speed * p.speed * CONFIG.pxPerKmh / (2 * brake) >= room - 12; }, { seconds: 20, until: () => c.scored }); if (c.won) won++; }
+      VEHICLE = 'car'; return won; }, when), 100);
+  }
 
   console.log('\nThe car turning across you');
   check('it has left your lane at least 0.8 s before a car doing 35 would arrive', await page.evaluate(() => {

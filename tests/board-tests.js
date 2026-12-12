@@ -35,7 +35,7 @@ async function main(){
   console.log('\nReading');
   const read = await run(async () => { fresh(); document.getElementById('btnBoard').click(); await wait(30); const month = sent[0];
     document.querySelector('[data-tab="all"]').click(); await wait(30); return { month, all: sent[1], start: honduranDate().slice(0, 7), key: SUPABASE_KEY }; });
-  const BASE = 'https://lepjthicxnyncdnyckeg.supabase.co/rest/v1/scores?select=nickname,score,vehicle,created_at&order=score.desc,created_at.asc&limit=100';
+  const BASE = 'https://lepjthicxnyncdnyckeg.supabase.co/rest/v1/scores?select=nickname,score,vehicle,night,rain,created_at&order=score.desc,created_at.asc&limit=100';
   check('this month: the exact address, from midnight on the 1st in Honduras', [read.month.method, read.month.url], ['GET', BASE + '&created_at=gte.' + read.start + '-01T06:00:00Z']);
   check('all time', read.all.url, BASE);
   check('a publishable key travels in apikey only', read.month.headers, { apikey: read.key });
@@ -50,6 +50,10 @@ async function main(){
     return { text: [...document.querySelectorAll('.rank')].map(r => [...r.children].map(c => c.textContent)), injected: document.querySelectorAll('#boardList img').length }; }, ROWS);
   check('place, nickname, vehicle and score, each nickname once with its best', shown.text, [['1.', 'Ana Paz', 'Carro', '98%'], ['2.', 'Beto', 'Moto', '96%'], ['3.', '<img src=x onerror=alert(1)>', 'Carro', '92%']]);
   check('a nickname is never read as code', shown.injected, 0);
+  check('a moon or a raindrop next to night and rain scores, and nothing next to the rest', await run(async () => { fresh();
+    reply = () => ({ status: 200, body: [['A1', true, false], ['B1', false, true], ['C1', false, false]].map(([nickname, night, rain], i) => ({ nickname, score: 99 - i, vehicle: 'car', night, rain })) });
+    openBoard(); await wait(30); return [...document.querySelectorAll('.rank .veh2')].map(v => { const i = v.querySelector('i'); return i && [i.getAttribute('aria-label'), i.querySelector('use').getAttribute('href')]; }); }),
+    [['de noche', '#i-moon'], ['con lluvia', '#i-drop'], null]);
   check('twenty at most', await run(async () => { fresh(); reply = () => ({ status: 200, body: Array.from({ length: 60 }, (_, i) => ({ nickname: 'P' + i, score: 100 - i, vehicle: 'car' })) }); openBoard(); await wait(30); return document.querySelectorAll('.rank').length; }), 20);
   check('reopening within 30 s asks nothing again', await run(async () => { sent.length = 0; closeSheets(); openBoard(); await wait(20); return sent.length; }), 0);
   const message = () => run(async () => { openBoard(); await wait(30); return document.getElementById('boardList').textContent; });

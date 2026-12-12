@@ -24,16 +24,19 @@ async function launch(){
   throw new Error('No installed Edge or Chrome could be started.\n' + errors.join('\n'));
 }
 
-/* A fresh page with its own empty storage. page.problems collects every script
+/* A fresh page with its own empty storage, and no rainy runs: rain comes by chance, and
+   tests must not. extras-tests.js turns it back on. page.problems collects every script
    error; page.outside collects every request that leaves the game's own files. */
 async function openGame(browser, options = {}){
-  const context = await browser.newContext({ viewport: { width: 540, height: 960 }, ...options });
+  const { query, ...rest } = options;
+  const context = await browser.newContext({ viewport: { width: 540, height: 960 }, ...rest });
   const page = await context.newPage();
   page.problems = []; page.outside = [];
   page.on('pageerror', e => page.problems.push(e.message));
   page.on('request', r => { if (!/^(file|data|blob):/.test(r.url())) page.outside.push(r.url()); });
   page.on('websocket', w => page.outside.push(w.url()));
-  await page.goto(URL_);
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { CONFIG.rainChance = 0; }));
+  await page.goto(URL_ + (query || ''));
   return page;
 }
 

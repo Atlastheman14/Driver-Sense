@@ -46,7 +46,10 @@ async function main(){
     await page.tap('#btnHow'); await measure('coaching'); await page.evaluate(() => openSheet('shGuide')); await measure('guide');
     await page.evaluate(() => { closeSheets(); openSheet('shBoard'); }); await measure('board');
     await page.evaluate(() => { closeSheets(); emptyRoad(); pause(); }); await measure('pause');
-    await endRun(page); await measure('end');
+    await endRun(page); await page.evaluate(() => document.getElementById('btnReplay').classList.remove('hidden')); await measure('end');
+    await page.tap('#btnEndHome'); await measure('home with the night tile');       // that run was a pass
+    check(at + ': with three tiles Jugar is still in sight and no tile is too narrow for its words', await page.evaluate(() => [document.getElementById('btnStart').getBoundingClientRect().bottom <= innerHeight,
+      [...document.querySelectorAll('.veh')].filter(v => v.offsetParent).map(v => [...v.querySelectorAll('span')].every(e => e.getBoundingClientRect().width <= v.clientWidth - 4))]), [true, [true, true, true]]);
     check(at + ': every button on every screen is at least 44 × 44', small, {});
     check(at + ': nothing is wider than the screen', wide, []);
     await page.context().close();
@@ -54,7 +57,7 @@ async function main(){
   let page = await openGame(browser, phone(390, 844));
   await freeze(page); await loadDriver(page);
   check('no v1 setup options, no night tile yet', await page.evaluate(() =>
-    [document.querySelectorAll('#scStart details, #scStart .opt').length, [...document.querySelectorAll('[data-veh]')].map(b => b.dataset.veh)]), [0, ['car', 'moto']]);
+    [document.querySelectorAll('#scStart details, #scStart .opt').length, [...document.querySelectorAll('.veh')].filter(b => b.offsetParent).map(b => b.dataset.veh)]), [0, ['car', 'moto']]);
   check('Spanish unless English was chosen', await page.evaluate(() => [document.documentElement.lang, document.getElementById('btnStart').textContent.trim()]), ['es', 'Jugar']);
   check('the subtitle is exactly as locked, "jugando." in italic', await page.evaluate(() => document.querySelector('.sub').innerHTML), 'Aprende a conducir, <em>jugando.</em>');
   await page.tap('[data-lang="en"]');
@@ -92,7 +95,7 @@ async function main(){
   const used = [...script.matchAll(/\bt\('([\w.]+)'/g)].map(m => m[1]).concat([...html.matchAll(/data-t(?:-label|-alt)?="([\w.]+)"/g)].map(m => m[1]));
   // some keys are put together in the code, as in t('cue.' + id): those end in a dot here
   const whole = used.filter(k => !k.endsWith('.')), starts = used.filter(k => k.endsWith('.'));
-  const quoted = [...script.matchAll(/'((?:why|crash|over|hint|end|coach|ui|road|hud|ctl|board|home)\.\w+)'(?!:)/g)].map(m => m[1]);
+  const quoted = [...script.matchAll(/'((?:why|crash|right|over|hint|end|coach|ui|road|hud|ctl|board|home)\.\w+)'(?!:)/g)].map(m => m[1]);
   check('every text the code asks for exists', await page.evaluate(k => [...new Set(k)].filter(k => !TEXT[k]), whole.concat(quoted)), []);
   check('and no text is left over', await page.evaluate(([keys, starts]) => Object.keys(TEXT).filter(k => !keys.includes(k) && !starts.some(s => k.startsWith(s))), [whole.concat(quoted), starts]), []);
   check('every text has both languages, and they differ where they should', await page.evaluate(() =>
@@ -118,6 +121,9 @@ async function main(){
     emptyRoad(); G.judged = G.completed = 50; G.points = 47; G.lost = [{ n: 3, id: 'dog', why: 'why.hit', t: 1 }]; G.scoredFaults = [{ id: 'F1', t: 1, n: 1 }]; finish(null);
     await new Promise(r => setTimeout(r, 400)); look();
     emptyRoad(); crash('crash.dog'); render();
+    for (const run of ['rainRun', 'nightRun']) { emptyRoad(70); G[run] = true; G.t = 1; G.player.over60 = 1; render(); }
+    emptyRoad(80); addCue('lim40', 900); simulate(() => { G.player.speed = 80; }, { seconds: 4 }); finish('over.time');
+    openReplay(); render(); look(); PLAY.t += 60; render(); closeReplay();
     CanvasRenderingContext2D.prototype.fillText = draw; window.drawSignFace = face;
     return [...found];
   });
@@ -128,8 +134,8 @@ async function main(){
   console.log('\nThe end screen');
   page = await openGame(browser, phone(390, 844)); await freeze(page); await loadDriver(page);
   await endRun(page);
-  check('in the order\'s order', await page.evaluate(() => [...document.querySelector('#scEnd .page').children].filter(e => e.offsetParent).map(e => e.id || e.className || e.textContent)),
-    ['result', 'eCode', 'eTop', 'eLost', 'eShare', 'second', 'card zap', 'stick']);
+  check('in the order\'s order', await page.evaluate(() => document.getElementById('btnReplay').classList.remove('hidden') || [...document.querySelector('#scEnd .page').children].filter(e => e.offsetParent).map(e => e.id || e.className || e.textContent)),
+    ['result', 'eCode', 'eNew', 'eTop', 'eLost', 'btnReplay', 'eShare', 'second', 'card zap', 'stick']);
   const wa = await page.evaluate(() => [document.getElementById('eWa').href, document.getElementById('eCodeText').textContent, honduranDate()]);
   check('the WhatsApp link, exactly', wa[0], 'https://wa.me/50433751548?text=' + encodeURIComponent('¡Hola Km Cero! Completé Road Sense con 92% el ' + wa[2]
     + '. Mi código es ' + wa[1] + ' (partida 7K2M). Quiero mi 10% de descuento en el curso en línea.'));

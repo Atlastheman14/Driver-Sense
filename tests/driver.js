@@ -9,7 +9,9 @@ function inPage(){
      signals, goes round what is in the lane and comes back, and hangs back. */
   window.carefulDriver = () => {
     const p = G.player;
-    let target = CONFIG.openRoad - 1, want = 0;
+    let target = openLimit() - 1, want = 0;
+    if (G.rainRun && !G.controls.wipers) press('wipers');
+    if (G.nightRun && !G.controls.lights) press('lights');
     for (const c of G.cues) {
       const d = c.def, dist = c.worldY - p.worldY;
       if (d.blocks && dist < 560 && c.endY - p.worldY > -110) want = 1;
@@ -19,7 +21,8 @@ function inPage(){
       if (d.act && !G.controls[d.act]) press(d.act);
       if (d.kind === 'stop' && !c.stoppedInBox) {
         const room = Math.max(0, (c.boxStart + c.boxEnd) / 2 - p.worldY);
-        target = Math.min(target, Math.sqrt(2 * 28 * room / CONFIG.pxPerKmh));
+        const brakes = 0.875 * (G.rainRun ? CONFIG.rainBrake : CONFIG.brake);       // not quite as hard as they can
+        target = Math.min(target, Math.sqrt(2 * brakes * room / CONFIG.pxPerKmh));
       }
     }
     for (const v of G.traffic)
