@@ -286,6 +286,29 @@ Checked against the real board: it refuses a score of 101, bad nicknames, unknow
 - `tests/board-tests.js`: the board now also asks for `night` and `rain`, to show a moon or a raindrop.
 - `tests/screen-tests.js`, `tests/layout-tests.js`: three tiles, the new buttons and the new texts.
 
+## WP8 — Music and sound (2026-12-12)
+
+**What changed**
+
+- **No sound files.** The tune (`TUNE`, `BARS`: 16 bars, 30 s, original) and the effects (`EFFECTS`) are generated with Web Audio. `game-v2/MUSIC-LICENCES.md` lists them.
+- `wakeSound()` creates and resumes the audio inside the tap. `quiet()` suspends it: pause, hidden page, phone turned, home. After a run the tune stops at once and the rest 1.2 s later.
+- `sound(name)` notes what happened; `playSounds()` plays it once per picture. A crash is heard alone.
+- If sound fails or is refused, the game carries on without it. When muted, no audio is created.
+- Volumes: `CONFIG.sound`.
+
+**Where this differs from the change order** (approved in the WP8 plan)
+
+| Order | Built | Why |
+|---|---|---|
+| A tick when any vehicle appears | Only for the overtaker and the reckless driver (two quick ticks) | Ordinary cars would add 72 ticks to a run |
+| Leave `assets/audio/` empty | No folder until there is a track | Git does not keep empty folders |
+
+**To use a real track later:** add the file under `game-v2/assets/audio/`, play it through `AUDIO.bus` in place of `queueMusic()`, and list it in `MUSIC-LICENCES.md` first. The order asks for 2 or 3 proposals from Pixabay Music when Norman is ready.
+
+**Not yet heard on a real phone.** An iPhone with its side switch on silent may play nothing.
+
+**Tests:** `tests/sound-tests.js` (new, 39 checks).
+
 ## v1 tests updated because a rule changed
 
 All in `tests/scoring-tests.js`, WP3. Still 17 cases.
@@ -314,6 +337,7 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 | WP4 | Codes expire after 30 days (confirmed by Norman) |
 | WP5 | A crash holds its last picture for 1.5 s |
 | WP5 | A run with fewer than 10 judged cues has no score, so nothing to share |
+| WP8 | Volumes: music 0.35, effects 0.6 (from the order) |
 | WP7 | It never rains at night. The `rain` stretch can still come up in a night run |
 | WP7 | The start card stays 3 s, or up to 5 s while the wipers or lights it asks for are off |
 | WP4 | In "Tus 3 lecciones", cues that share a tip count as one lesson (left and right bend, for example) |

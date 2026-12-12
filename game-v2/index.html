@@ -417,6 +417,8 @@ const CONFIG = {
   overtake: { every: 45, chance: 0.44, warn: 2.5, faster: 20, backAt: 300 },
   bikeChance: 0.28,         // share of traffic that is a motorcycle
 
+  sound: { music: 0.35, effects: 0.6 },      // volumes, 0 to 1
+
   stallLimit: 14, startLimit: 25,
 
   carW: 44, carH: 80,
@@ -1303,7 +1305,7 @@ function planOvertake(){
 }
 function startOvertake(){
   const ov = G.overtake, o = CONFIG.overtake;
-  ov.count++;
+  ov.count++; sound('warn');
   ov.state = 'warn'; ov.warnUntil = G.t + o.warn; ov.cruise = G.player.cruise;
   ov.rollAt = Math.max(ov.rollAt, G.t + o.every);
 }
@@ -1408,6 +1410,7 @@ function frame(now){
   lastFrame = now;
   if (dt > 0.05) dt = 0.05;
   if (G.phase === 'running') { G.t += dt; update(dt); }
+  playSounds();
   if (PLAY) PLAY.t += dt * REPLAY_SPEED;
   render();
   requestAnimationFrame(frame);
@@ -1468,6 +1471,7 @@ function update(dt){
 
     if (cue.state === 'pending' && dist <= d.openDist) {
       cue.state = 'open'; cue.tOpen = G.t; G.completed++;
+      sound(d.kind === 'reckless' ? 'warn' : 'tick');
     }
     // a moving hazard sets off when the car's front is d.from away, and runs its script
     if (cue.clock !== null && d.from) cue.clock += dt;
@@ -1665,7 +1669,7 @@ function scoreCue(cue){
   cue.won = correct;
   G.points += pts;
   G.float.push({ at: G.t, pts, y: PLAYER_SCREEN_Y - 90 });
-  if (!correct) loseCue(cue);
+  if (correct) sound('point'); else loseCue(cue);
   if (d.id === 'pothole' && G.player.slot === 0 && G.player.speed > 30)
     G.player.speed -= 18;                              // the jolt
   if (d.id === 'rain') G.env.rain = 1;
@@ -1680,7 +1684,7 @@ function loseCue(cue){
   else if (d.id === 'pothole') why = 'why.hole';
   else if (d.blocks) why = 'why.lane';
   else if (d.kind === 'hazard') why = 'why.reached';
-  G.faults++;
+  G.faults++; sound('lost');
   G.lost.push({ n: cue.n, id: d.id, why, limit: n, t: G.t });
   moment(d.cat === 'hazard' ? 'hazard' : 'cue', { n: cue.n, id: d.id });
   flash(d.tip, '#ff5f57');
@@ -1788,7 +1792,7 @@ function scoredFault(id){
   if (last !== undefined && G.t - last < CONFIG.faultEvery) return;
   G.lastFault[id] = G.t;
   G.scoredFaults.push({ id, t: G.t, n: G.completed });
-  moment('fault', { id });
+  moment('fault', { id }); sound('lost');
   G.float.push({ at: G.t, pts: -1, y: PLAYER_SCREEN_Y - 90 });
   fault(t('fault.' + id));
 }
@@ -1800,6 +1804,7 @@ function crash(reason, tip){
   if (G.phase !== 'running') return;
   G.crashed = { reason, cue: G.completed };
   if (tip) moment('crash', { tip });
+  sound('crash');
   finish(reason);
 }
 function endRun(reason){ if (G.phase === 'running') finish(reason); }
@@ -2764,6 +2769,7 @@ function vehicleAndWeather(){                                      // "Carro de 
 function finish(reason){
   if (G.phase === 'over') return;
   G.phase = 'over';
+  stopMusic(); quietSoon();
   const enough = G.judged >= CONFIG.minCuesForScore;
   const r = outcome(reason), p = r.score;
   const $ = id => document.getElementById(id);
@@ -2973,8 +2979,102 @@ document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click'
   LANG = b.dataset.lang; remember('lang', LANG); applyLanguage();
 }));
 
-/* Sound arrives in WP8; the choice is already kept. */
+/* --- sound --------------------------------------------------------------
+ * Made by the game itself: no sound files. Music and effects play only during a run; a
+ * pause or a hidden page suspends everything at once. Nothing here may ever stop the game:
+ * without sound it is the same game, because every sound goes with something you can see. */
 let MUTED = recall('muted') === '1';
+const AUDIO = { ctx: null, effects: null, bus: null, timer: 0, step: 0, at: 0, off: 0 };
+
+/* The tune: 16 bars of 8 steps, about 30 s, written for this game. A dot holds or rests. */
+const STEP = 60 / 128 / 2;                          // seconds: eighth notes at 128 beats a minute
+const TUNE = `
+  E5 . G5 . E5 C5 . G4   A4 . C5 . A4 F4 . A4   B4 . D5 . G5 . D5 B4   C5 . E5 C5 . . G4 .
+  E5 . G5 . E5 C5 . G4   F5 . E5 D5 . C5 A4 .   B4 D5 . G5 . F5 D5 .   C5 . . C5 . . . .
+  A4 C5 E5 . A5 . E5 .   F5 . C5 . A4 C5 . .    G5 . E5 . C5 E5 . .    D5 . G5 . F5 . D5 .
+  A4 C5 E5 . A5 . G5 .   F5 . A5 . F5 . C5 .    D5 E5 F5 . G5 . B4 .   C5 . G4 . C5 . . .`.trim().split(/\s+/).map(pitch);
+const CHORDS = {                                    // bass, its fifth, and two notes for the off-beats
+  C: ['C3', 'G3', 'E4', 'G4'], F: ['F3', 'C3', 'F4', 'A4'], G: ['G3', 'D3', 'D4', 'G4'], A: ['A3', 'E3', 'C4', 'E4'] };
+const BARS = [...'CFGCCFGCAFCGAFGC'].map(c => CHORDS[c].map(pitch));
+function pitch(name){                               // 'A4' is 440 Hz
+  if (name === '.') return 0;
+  return 440 * Math.pow(2, ('C D EF G A B'.indexOf(name[0]) - 9) / 12 + +name[1] - 4);
+}
+/* [wave, pitch, start, length, loudness] of each note */
+const EFFECTS = {
+  tick:  [['square', 1318, 0, 0.04, 0.3]],
+  warn:  [['square', 1568, 0, 0.06, 0.4], ['square', 1568, 0.13, 0.06, 0.4]],
+  point: [['square', 784, 0, 0.09, 0.3], ['square', 1047, 0.09, 0.2, 0.3]],
+  lost:  [['triangle', 220, 0, 0.28, 0.6], ['square', 220, 0, 0.2, 0.08]],
+  crash: [['triangle', 330, 0, 0.26, 0.6], ['triangle', 262, 0.24, 0.26, 0.6], ['triangle', 220, 0.48, 0.45, 0.6]]
+};
+function note(ctx, to, wave, hz, at, length, loud){
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = wave; o.frequency.value = hz;
+  g.gain.setValueAtTime(0, at);                     // in and out softly, or it clicks
+  g.gain.linearRampToValueAtTime(loud, at + 0.006);
+  g.gain.linearRampToValueAtTime(0, at + length);
+  o.connect(g); g.connect(to);
+  o.onended = () => g.disconnect();
+  o.start(at); o.stop(at + length + 0.01);
+}
+function musicStep(ctx, to, step, at){
+  const i = step % 8, bar = BARS[(step >> 3) % BARS.length], hz = TUNE[step % TUNE.length];
+  if (hz) note(ctx, to, 'square', hz, at, STEP * (TUNE[(step + 1) % TUNE.length] ? 0.9 : 1.6), 0.2);
+  if (i === 0 || i === 3 || i === 6) note(ctx, to, 'triangle', bar[0], at, STEP * 0.95, 0.55);
+  if (i === 4) note(ctx, to, 'triangle', bar[1], at, STEP * 0.95, 0.55);
+  if (i === 2 || i === 6) for (const hz of [bar[2], bar[3]]) note(ctx, to, 'square', hz, at, STEP * 0.4, 0.06);
+}
+/* Call this inside the tap itself: an iPhone only lets a tap start sound. */
+function wakeSound(fromTheTop){
+  clearTimeout(AUDIO.off);
+  DUE.clear();
+  if (MUTED) return stopMusic();
+  try {
+    if (!AUDIO.ctx) {
+      AUDIO.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      AUDIO.effects = AUDIO.ctx.createGain(); AUDIO.effects.gain.value = CONFIG.sound.effects;
+      AUDIO.effects.connect(AUDIO.ctx.destination);
+    }
+    const woken = AUDIO.ctx.resume();
+    if (woken) woken.catch(() => {});
+    if (fromTheTop || !AUDIO.bus) {
+      stopMusic();
+      AUDIO.bus = AUDIO.ctx.createGain(); AUDIO.bus.gain.value = CONFIG.sound.music;
+      AUDIO.bus.connect(AUDIO.ctx.destination);
+      AUDIO.step = 0; AUDIO.at = AUDIO.ctx.currentTime + 0.1;
+    }
+    clearInterval(AUDIO.timer); AUDIO.timer = setInterval(queueMusic, 25);
+  } catch (e) { /* no sound here: play on without it */ }
+}
+function queueMusic(){                              // always the next 100 ms, never more
+  const { ctx, bus } = AUDIO, now = ctx.currentTime;
+  if (AUDIO.at < now) AUDIO.at = now + 0.02;        // the phone was busy: go on from here, not all at once
+  while (AUDIO.at < now + 0.1) { musicStep(ctx, bus, AUDIO.step++, AUDIO.at); AUDIO.at += STEP; }
+}
+function stopMusic(){
+  clearInterval(AUDIO.timer);
+  if (AUDIO.bus) AUDIO.bus.disconnect();
+  AUDIO.bus = null;
+}
+function quiet(){                                   // at once; wakeSound() goes on from the same place
+  clearInterval(AUDIO.timer); clearTimeout(AUDIO.off);
+  if (AUDIO.ctx) { const p = AUDIO.ctx.suspend(); if (p) p.catch(() => {}); }
+}
+function quietSoon(){ clearTimeout(AUDIO.off); if (AUDIO.ctx) AUDIO.off = setTimeout(quiet, 1200); }     // after the last effect
+
+/* What happened since the last picture. A crash is heard alone, and nothing twice at once. */
+const DUE = new Set();
+function sound(name){ DUE.add(name); }
+function playSounds(){
+  if (!DUE.size) return;
+  const names = DUE.has('crash') ? ['crash'] : [...DUE];
+  DUE.clear();
+  if (MUTED || !AUDIO.ctx) return;
+  for (const name of names) for (const [wave, hz, start, length, loud] of EFFECTS[name])
+    note(AUDIO.ctx, AUDIO.effects, wave, hz, AUDIO.ctx.currentTime + start, length, loud);
+}
+
 function showMute(){
   document.querySelectorAll('[data-mute]').forEach(b => {
     const text = t(MUTED ? 'ui.unmute' : 'ui.mute'), words = b.querySelector('span');
@@ -3132,6 +3232,7 @@ async function postScore(){
 document.getElementById('btnPost').addEventListener('click', postScore);
 
 function restart(){
+  wakeSound(true);
   G = newState();
   G.phase = 'running';
   G.nightRun = NIGHT.on;
@@ -3145,11 +3246,11 @@ function restart(){
   hideAll(); syncButtons();
   if (sideways()) pause();
 }
-function goHome(){ G = newState(); hideAll(); show('scStart'); }
-function pause(){ if (G.phase === 'running') { G.phase = 'paused';
+function goHome(){ quiet(); G = newState(); hideAll(); show('scStart'); }
+function pause(){ if (G.phase === 'running') { G.phase = 'paused'; quiet();
   releaseGas(); releaseBrake();          // never resume with a silent throttle on
   show('scPause'); } }
-function resume(){ if (G.phase === 'paused' && !sideways()) { G.phase = 'running';
+function resume(){ if (G.phase === 'paused' && !sideways()) { G.phase = 'running'; wakeSound(false);
   lastFrame = typeof performance !== 'undefined' ? performance.now() : 0; hideAll(); } }
 
 document.getElementById('btnStart').addEventListener('click', startRun);
@@ -3164,7 +3265,7 @@ document.getElementById('btnPause').addEventListener('click', pause);
    up the Pause screen mid-run. Standalone behaviour is unchanged. */
 const FRAMED = (() => { try { return window.top !== window.self; }
                         catch (e) { return true; } })();
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); quiet(); } });
 if (!FRAMED) addEventListener('blur', () => pause());
 
 /* A phone held sideways shows about a third of the road, and the pedals cover it. */
