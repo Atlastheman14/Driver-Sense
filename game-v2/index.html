@@ -1,0 +1,3046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Road Sense — learn to drive</title>
+<style>
+  :root{
+    /* 1 unit = 1% of the STAGE's short edge, set by fitStage(). Falls back to
+       viewport vmin so the file still renders before the first fit. */
+    --u:1vmin;
+    --bg:#0b0d12; --ink:#e8eaf2; --muted:#98a0b6;
+    --good:#43d17c; --bad:#ff5f57; --warn:#f7b955; --accent:#7aa2f7;
+    --panel:rgba(12,14,20,.95); --line:#2a2f3f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+    font:16px/1.4 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation}
+  #fit{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;background:#0f1218;overflow:hidden;touch-action:none;
+    box-shadow:0 0 0 1px var(--line),0 24px 60px rgba(0,0,0,.6)}
+  canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  #hud{position:absolute;left:0;right:0;top:0;padding:2.2% 3%;display:flex;
+    justify-content:space-between;align-items:flex-start;gap:2%;pointer-events:none;
+    font-variant-numeric:tabular-nums}
+  .chip{background:rgba(10,12,18,.72);border:1px solid var(--line);border-radius:8px;
+    padding:.35em .6em;font-size:calc(var(--u)*3.1);line-height:1.25}
+  .chip b{font-size:1.25em;font-weight:700}
+  .chip small{display:block;color:var(--muted);font-size:.72em;letter-spacing:.08em;
+    text-transform:uppercase}
+  #hud .chip{font-size:max(calc(var(--u)*2.7),11px)}
+  .hudbtns{display:flex;flex-direction:column;gap:.35em}
+  #btnReset,#btnPause,#btnExitOly{pointer-events:auto;min-height:44px;background:rgba(10,12,18,.78);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:.45em .7em;font-size:max(calc(var(--u)*2.6),11px);
+    font-family:inherit;cursor:pointer;white-space:nowrap}
+  #cTime.low{border-color:var(--bad)} #cTime.low b{color:var(--bad)}
+
+  /* --- start-screen setup panel --- */
+  .setup{width:100%;max-width:34em;display:flex;flex-direction:column;gap:.5em;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;
+    padding:.7em .8em;margin:.2em 0}
+  .row{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;justify-content:center}
+  .row .lbl{font-size:calc(var(--u)*2.6);color:var(--muted);min-width:5.5em;text-align:left}
+  .opt{background:rgba(18,21,30,.9);color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:.45em .9em;font-size:calc(var(--u)*2.7);font-family:inherit;cursor:pointer}
+  .opt.sel{background:#1d2a1f;border-color:var(--good);color:var(--good)}
+  #npubIn{flex:1 1 12em;min-width:9em;background:#0e1118;color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:.45em .6em;
+    font-size:calc(var(--u)*2.5);font-family:ui-monospace,monospace}
+  #who{font-size:calc(var(--u)*2.4);color:var(--muted)}
+
+  /* Centred cluster, not edge-to-edge. `space-between` pinned laneL against the
+     left wall — the worst target for a one-handed thumb, and close enough to the
+     bezel for a palm to brush it. Centring pulls each outer pad ~24px inward on a
+     390px stage. The pads are the BACKUP for lane changes (swipe works anywhere on
+     the road and needs no reach), so being visible matters more than being close. */
+  #pedals{position:absolute;left:0;right:0;bottom:13.5%;display:flex;
+    justify-content:center;gap:1.5%;padding:0 2.5%;pointer-events:none}
+  .ped{pointer-events:auto;width:24%;aspect-ratio:1/.62;border-radius:12px;
+    font-weight:700;font-size:max(calc(var(--u)*3.1),12px);line-height:1;
+    font-family:inherit;letter-spacing:.08em;min-height:44px;
+    border:1px solid var(--line);cursor:pointer;color:var(--ink)}
+  .ped.lane{width:15%;font-size:calc(var(--u)*4);background:rgba(24,28,40,.9)}
+  .ped.gas{background:rgba(28,54,36,.86);border-color:#2f6b45}
+  .ped.brake{background:rgba(56,26,28,.86);border-color:#7d3a3c}
+  .ped.held{filter:brightness(1.7)}
+
+  #actions{position:absolute;left:0;right:0;bottom:0;padding:0 2% 2.4%;
+    display:flex;gap:1.6%;justify-content:center}
+  .abtn{flex:1 1 0;max-width:19%;aspect-ratio:1/.82;background:rgba(18,21,30,.9);
+    border:1px solid var(--line);border-radius:10px;color:var(--muted);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:.2em;font-size:max(calc(var(--u)*2.5),10px);font-family:inherit;cursor:pointer;
+    padding:0;min-height:44px}
+  .abtn .ico{font-size:calc(var(--u)*4.4);line-height:1}
+  .abtn.on{background:#1d2a1f;color:var(--good);border-color:var(--good)}
+
+  .screen{position:absolute;inset:0;background:var(--panel);display:flex;
+    flex-direction:column;align-items:center;justify-content:flex-start;
+    padding:5% 6%;text-align:center;gap:.5em;overflow-y:auto;touch-action:pan-y;
+    -webkit-overflow-scrolling:touch}
+  .screen.hidden{display:none}
+  /* Olympics-mode controls are in the markup but hidden unless the hub sent us here. */
+  .hidden{display:none !important}
+  #olyBanner{width:100%;max-width:34em;text-align:left;font-size:calc(var(--u)*2.5);margin:.3em 0;
+    padding:.5em .7em;border-radius:8px;border:1px solid var(--accent);
+    background:rgba(122,162,247,.10);line-height:1.4}
+  #olyBanner b{color:var(--accent)}
+  #olyBanner.bad{border-color:var(--warn);background:rgba(255,190,80,.08)}
+  #btnExitOly{white-space:nowrap}
+  #eZap{width:100%;max-width:34em;text-align:left;margin:.3em 0;padding:.55em .7em;
+    border-radius:10px;border:1px solid var(--warn);background:rgba(247,185,85,.08)}
+  #eZap .zaptop{display:flex;align-items:baseline;gap:.5em;flex-wrap:wrap;
+    font-size:max(calc(var(--u)*2.6),11px)}
+  #eZap .zaptop b{color:var(--warn);font-size:1.15em}
+  #eZap .zapopt{color:var(--muted);font-size:.9em;margin-left:auto}
+  #eZap .zaprow{display:flex;align-items:center;gap:.5em;flex-wrap:wrap;margin-top:.45em}
+  #btnZap{background:rgba(247,185,85,.16);border-color:var(--warn);color:var(--warn);
+    text-decoration:none;font-weight:700;min-height:44px;display:inline-flex;
+    align-items:center}
+  .zapaddr{font-family:ui-monospace,monospace;font-size:max(calc(var(--u)*2.4),10px);
+    color:var(--ink);user-select:text;-webkit-user-select:text;
+    background:rgba(0,0,0,.28);border-radius:6px;padding:.35em .5em}
+  #btnZapCopy{min-height:44px}
+  #zapNote{margin-top:.35em}
+  #eLabel.crashed{color:var(--bad);font-weight:800;letter-spacing:.14em;
+    font-size:max(calc(var(--u)*6.4),22px)}
+  .ver{font-size:max(calc(var(--u)*2.2),9px);color:var(--muted);font-weight:400;
+    letter-spacing:.08em;vertical-align:super;margin-left:.4em;opacity:.75}
+  /* Below a ~362px stage the 44px floors on #pedals and #actions would overlap
+     (0.024W + 44 > 0.135H). Only reachable in landscape on a small phone. */
+  #stage.tight #pedals{bottom:24%}
+  #rotateHint{width:100%;max-width:34em;text-align:left;margin:.3em 0;padding:.6em .8em;
+    border-radius:8px;border:1px solid var(--warn);background:rgba(247,185,85,.10);
+    color:var(--warn);font-size:max(calc(var(--u)*2.7),12px);line-height:1.4}
+  details.more{width:100%;max-width:34em;text-align:left;margin:.15em 0;
+    border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03)}
+  details.more>summary{cursor:pointer;list-style:none;padding:.7em .8em;min-height:44px;
+    display:flex;align-items:center;gap:.5em;font-weight:600;color:var(--accent);
+    font-size:max(calc(var(--u)*2.8),12px)}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::after{content:'\25be';margin-left:auto}
+  details.more[open]>summary::after{content:'\25b4'}
+  details.more>.body{padding:0 .8em .8em;display:flex;flex-direction:column;
+    align-items:center;gap:.5em}
+  .screen h1{margin:0;font-size:calc(var(--u)*6)}
+  .screen h2{margin:.2em 0 0;font-size:calc(var(--u)*3.6);color:var(--muted);font-weight:600}
+  .screen p{margin:0;color:var(--muted);font-size:calc(var(--u)*2.9);max-width:36em}
+  .big{font-size:calc(var(--u)*14);font-weight:800;line-height:1}
+  .verdict{font-size:calc(var(--u)*4.6);font-weight:800;letter-spacing:.06em}
+  .verdict.pass{color:var(--good)} .verdict.fail{color:var(--bad)}
+  .btn{margin:.5em 0;background:var(--accent);color:#0b0d12;border:0;border-radius:10px;
+    padding:.7em 1.6em;font-size:calc(var(--u)*3.4);font-weight:700;font-family:inherit;cursor:pointer;
+    position:sticky;bottom:0}
+  table.bd{width:100%;max-width:30em;border-collapse:collapse;font-size:calc(var(--u)*2.9)}
+  table.bd td{padding:.32em .2em;border-bottom:1px solid var(--line);text-align:left;color:var(--muted)}
+  table.bd td:last-child{text-align:right;color:var(--ink)}
+  .keys{display:flex;gap:1.2em;flex-wrap:wrap;justify-content:center;color:var(--muted);
+    font-size:calc(var(--u)*2.7)}
+  #legend{width:100%;max-width:40em;display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:.45em .8em;margin:.2em 0}
+  .lg{display:flex;align-items:center;gap:.55em;text-align:left;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;
+    padding:.4em .5em}
+  .lg canvas{width:34px;height:34px;flex:0 0 34px}
+  .lg .nm{font-size:calc(var(--u)*2.4);font-weight:700;line-height:1.15}
+  .lg .rl{font-size:calc(var(--u)*2.2);color:var(--muted);line-height:1.2}
+  .gsline{width:100%;max-width:34em;display:flex;align-items:baseline;gap:.6em;
+    justify-content:space-between;font-size:calc(var(--u)*2.6);color:var(--muted);
+    border:1px solid var(--accent);border-radius:8px;padding:.4em .7em;margin:.2em 0}
+  .gsline b{font-size:calc(var(--u)*5);color:var(--accent);font-variant-numeric:tabular-nums}
+  .gsline a{color:var(--accent);text-decoration:none}
+  .pub{width:100%;max-width:34em;text-align:left;font-size:calc(var(--u)*2.4);margin:.2em 0;
+    padding:.4em .6em;border-radius:8px;border:1px solid var(--line);
+    display:flex;gap:.6em;align-items:center;justify-content:space-between}
+  .pub.idle{color:var(--muted)}
+  .pub.busy{color:var(--accent);border-color:var(--accent)}
+  .pub.ok{color:var(--good);border-color:var(--good)}
+  .pub.fail{color:var(--bad);border-color:var(--bad)}
+  .warn-note{font-size:calc(var(--u)*2.2);color:var(--warn);text-align:left;line-height:1.35}
+  #sGamestr,#eGamestr{width:100%;max-width:34em;text-align:left;margin:.2em 0}
+  #board{width:100%;max-width:34em;text-align:left;margin:.1em 0}
+  .bdHead{font-size:calc(var(--u)*2.6);font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:.25em}
+  .bdNote{font-size:calc(var(--u)*2.2);color:var(--muted);margin-bottom:.35em}
+  .bdRow{display:flex;gap:.5em;align-items:baseline;font-size:calc(var(--u)*2.4);
+    padding:.28em .5em;border-radius:6px;background:rgba(255,255,255,.03);margin-bottom:.2em}
+  .bdRow.me{background:rgba(122,162,247,.14);border-left:3px solid var(--accent)}
+  .bdRow .pos{width:1.6em;color:var(--muted)}
+  .bdRow .nm{flex:1 1 auto;font-family:ui-monospace,monospace;font-size:calc(var(--u)*2.2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bdRow .sc{font-variant-numeric:tabular-nums;font-weight:700}
+  .bdRow .tm{font-variant-numeric:tabular-nums;color:var(--muted);width:4.2em;text-align:right}
+  #eLost{width:100%;max-width:34em;text-align:left;margin:.3em 0}
+  .lostHead{font-size:calc(var(--u)*2.8);font-weight:700;margin:.4em 0 .3em}
+  .lostRow{display:flex;justify-content:space-between;gap:.8em;font-size:calc(var(--u)*2.4);
+    padding:.3em .5em;border-left:3px solid var(--bad);background:rgba(255,95,87,.07);
+    border-radius:0 6px 6px 0;margin-bottom:.25em}
+  .lostRow .ln{font-weight:600;flex:0 0 auto}
+  .lostRow .lw{color:var(--muted);text-align:right}
+  .lostTip{font-size:calc(var(--u)*2.5);color:var(--warn);margin-top:.4em;font-weight:600}
+  .lgcat{grid-column:1/-1;text-align:left;font-size:calc(var(--u)*2.3);letter-spacing:.12em;
+    text-transform:uppercase;color:var(--accent);margin-top:.3em}
+</style>
+</head>
+<body>
+<div id="fit"><div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div id="hud">
+    <div class="chip"><small>Speed</small><b id="hSpeed">0</b> km/h</div>
+    <div class="chip"><small>Cue</small><b id="hCue">0</b> / 50</div>
+    <div class="chip"><small>Score</small><b id="hScore">—</b></div>
+    <div class="chip" id="cTime"><small>Time</small><b id="hTime">4:00</b></div>
+    <div class="hudbtns">
+      <button id="btnPause">❚❚ Pause</button>
+      <button id="btnExitOly" class="hidden">↩ Exit to Olympics</button>
+    </div>
+  </div>
+
+  <div id="actions">
+    <button class="abtn" data-act="indL"><span class="ico">◀</span>Sig L</button>
+    <button class="abtn" data-act="indR"><span class="ico">▶</span>Sig R</button>
+    <button class="abtn" data-act="lights"><span class="ico">☀</span>Lights</button>
+    <button class="abtn" data-act="wipers"><span class="ico">≋</span>Wipers</button>
+  </div>
+
+  <div id="pedals">
+    <button class="ped lane" id="laneL">◀</button>
+    <button class="ped brake" id="pedBrake">BRAKE</button>
+    <button class="ped gas"   id="pedGas">GAS</button>
+    <button class="ped lane" id="laneR">▶</button>
+  </div>
+
+  <div class="screen" id="scStart">
+    <h1>Road Sense<span class="ver" id="verTag"></span></h1>
+    <h2>A driving lesson you can fail. 50 cues, one point each.</h2>
+    <div id="olyBanner" class="hidden"></div>
+    <div id="rotateHint" class="hidden">↻ <b>Turn your phone upright.</b> The road is taller than it is wide — sideways you get about a third of the screen and the pedals crowd the controls.</div>
+    <div class="setup">
+      <div class="row">
+        <span class="lbl">Vehicle</span>
+        <button class="opt sel" data-veh="car">🚗 Car</button>
+        <button class="opt" data-veh="moto">🏍 Motorcycle</button>
+      </div>
+      <div class="row">
+        <span class="lbl">Driver</span>
+        <button class="opt" id="btnNostr">Sign in with Nostr</button>
+        <input id="npubIn" placeholder="or paste npub1…" spellcheck="false">
+        <button class="opt" id="btnNpub">Use</button>
+      </div>
+      <div id="who">Not signed in — you can drive as a guest, but your run won't be
+        recorded on the board.</div>
+      <div class="row" id="nsecRow">
+        <span class="lbl">Fallback</span>
+        <input id="nsecIn" type="password" placeholder="nsec1… (kept in memory only)"
+               spellcheck="false" autocomplete="off">
+        <button class="opt" id="btnNsec">Use key</button>
+      </div>
+      <div class="warn-note">A NIP-07 extension is the safe way to sign. Only paste an
+        nsec on a device you trust — it stays in this tab's memory, is never written to
+        disk and is never sent anywhere, but a pasted key is always a risk.</div>
+    </div>
+
+    <button class="btn" id="btnStart">Start the lesson</button>
+    <p style="font-size:calc(var(--u)*2.8)"><b>Swipe left or right</b> on the road to change
+       lane. Hold <b>BRAKE</b>. Tap <b>GAS</b> once to drive — tap again to coast.</p>
+
+    <details class="more"><summary>What you're marked on</summary><div class="body">
+      <p>This is a teaching tool first. You are scored the way an examiner would score you:
+         on reading signs, anticipating hazards, and holding a safe speed. Crashing ends the
+         lesson.</p>
+      <p style="font-size:calc(var(--u)*2.6)">Open road is <b>80 km/h</b>. Zones are shaded
+         stretches — get under the posted limit and <b>hold it to the far end</b>. The required
+         speed is printed on the sign, on the road, and on the banner while you're in the zone.
+         At a stop line, come to a <b>complete stop inside the box</b>. When the road narrows,
+         be in the outer lane before it does.</p>
+      <div id="legend"></div>
+    </div></details>
+
+    <details class="more"><summary>Keyboard controls</summary><div class="body">
+      <div class="keys">
+        <span><b>↑</b> throttle</span><span><b>↓</b> brake</span><span><b>← →</b> lane</span>
+        <span><b>A</b> signal L</span><span><b>D</b> signal R</span>
+        <span><b>W</b> lights</span><span><b>S</b> wipers</span>
+        <span><b>1–4</b> same, in order</span>
+        <span><b>Esc</b> pause</span>
+      </div>
+    </div></details>
+
+    <details class="more" id="dBoard"><summary>Olympics board and your past runs</summary><div class="body">
+      <p style="font-size:calc(var(--u)*2.5)">Signed-in runs publish a <b>0–1000</b> score to
+         the Vibecamp Olympics board at
+         <a href="https://bitcoinvibe.camp/x/" target="_blank" rel="noopener"
+            style="color:var(--accent)">bitcoinvibe.camp/x</a>.</p>
+      <div id="sGamestr"></div>
+      <div id="board"></div>
+    </div></details>
+
+  </div>
+
+  <div class="screen hidden" id="scPause">
+    <h1>Paused</h1><p>Nothing expired while you were away.</p>
+    <button class="btn" id="btnResume">Resume</button>
+    <button class="opt" id="btnReset">↺ Start the run over</button>
+  </div>
+
+  <div class="screen hidden" id="scEnd">
+    <h2 id="eLabel">Driving score</h2>
+    <div class="big" id="eScore">—</div>
+    <p id="eSub"></p>
+    <div class="verdict" id="eVerdict"></div>
+    <p id="eReason"></p>
+    <table class="bd"><tbody id="eBreak"></tbody></table>
+    <div class="gsline">
+      <span>Gamestr score</span>
+      <b id="eGamestrScore">—</b>
+      <a href="https://bitcoinvibe.camp/x/" target="_blank" rel="noopener">Olympics board ↗</a>
+    </div>
+    <div id="eZap">
+      <div class="zaptop">
+        <span>Built this driving lesson for you.</span>
+        <b>21 sats</b>
+        <span class="zapopt">entirely optional</span>
+      </div>
+      <div class="zaprow">
+        <a class="opt" id="btnZap" rel="noopener">⚡ Zap the creator</a>
+        <code class="zapaddr" id="zapAddr"></code>
+        <button class="opt" id="btnZapCopy">Copy</button>
+      </div>
+      <div class="bdNote" id="zapNote"></div>
+    </div>
+
+    <div id="ePub" class="pub idle"></div>
+    <div id="eLost"></div>
+    <div id="eBoard"></div>
+    <div id="eGamestr"></div>
+    <p id="eRank" style="font-size:calc(var(--u)*2.5)"></p>
+    <button class="btn hidden" id="btnReturnOly">↩ Return to Olympics</button>
+    <button class="btn" id="btnAgain">Drive again</button>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+/* =====================================================================
+ * ROAD SENSE — an educational driving trainer (spec.md v0.4)
+ *
+ * Purpose, in Norman's words: "first an educational tool, second a game."
+ * Everything below is arranged so that the *correct* driving behaviour is
+ * also the winning behaviour.
+ *
+ *   1. CONFIG        — every tunable number
+ *   2. CUE_LIBRARY   — signs, zones, hazards, actions: one array
+ *   3. ROAD MODEL    — segments, variable lane counts, slot geometry
+ *   4. State / input
+ *   5. Generation    — road, cues, traffic, actors
+ *   6. Update        — physics, zones, stop boxes, junctions, collisions
+ *   7. Render
+ *   8. Scoring + screens + sign guide
+ * ===================================================================== */
+
+/* --- 1. CONFIG ------------------------------------------------------- */
+const CONFIG = {
+  totalCues: 50,
+  pointsPerCue: 1,
+  minCuesForScore: 10,
+  timeLimit: 240,         // seconds. Not finishing all 50 cues in time is a failure.
+  passMark: 90,           // driving is about accident avoidance, not a bare pass
+
+  ramp: { enabled: true, cues: 8 },      // no oncoming traffic for the first few cues
+
+  // Open road is fast so that zone limits are a real, deliberate slow-down
+  // rather than a nudge. This is the "30% bigger gap" decision.
+  openRoad: 80,
+  maxSpeed: 110,
+  minSpeed: 0,
+  accel: 15,            // km/h per second on the throttle
+  brake: 32,            // km/h per second on the brake
+  coast: 0.4,           // speed is sustained; this is just rolling resistance
+  pxPerKmh: 6.2,         // world scrolls faster: the same speeds, less dawdling
+                         // between cues, and less time to react to each
+
+  cueOpenDist: 720,     // how far ahead a cue becomes legible (window opens)
+  cueGap: 540,          // min gap after a cue/zone ends
+  cueGapJitter: 200,
+
+  zoneGrace: 0.2,       // first 20% of a zone is a settling stretch, not judged
+
+  stopBoxLen: 170,      // the marked box you must be stationary inside
+  stopSpeed: 3,
+
+  laneW: 112,           // width of one lane
+  twoLaneChance: 0.7,   // 70% of road is 2 lanes each way, 30% is 1
+  segMin: 2600, segMax: 4200,
+  taper: 300,           // length of the narrowing/widening taper
+
+  controlMaxOn: 10,      // seconds any indicator, light or wiper may stay on
+  offRoadLimit: 3,       // attempts to steer off the road, in quick succession
+  offRoadWindow: 5,      // seconds; scattered mistakes do not accumulate
+  trafficGap: [900, 1900],   // tighter than the old [1500,2900]: more cars to pass
+  oncomingGap: [1300, 2500],
+  trafficSpeed: [42, 76],   // varied, but never so slow that closing on one
+                            // from 80 km/h outruns the road you can see
+  trafficDrift: 7,
+  oncomingSpeed: [50, 88],
+  bikeChance: 0.28,         // share of traffic that is a motorcycle
+
+  stallLimit: 14, startLimit: 25,
+
+  carW: 44, carH: 80,
+  W: 540, H: 960
+};
+
+const CX = CONFIG.W / 2;                    // the road is always centred
+const PLAYER_SCREEN_Y = CONFIG.H * 0.62;    // player sits nearer the middle now
+
+/* --- 2. CUE LIBRARY --------------------------------------------------
+ * kind: 'sign' | 'zone' | 'hazard' | 'stop'
+ * ok(g): is the driver doing the right thing right now?
+ * ------------------------------------------------------------------- */
+const CUE_LIBRARY = [
+  /* ---- regulatory ------------------------------------------------- */
+  // A stop needs far more warning than anything else: from the open road you
+  // must shed all 80 km/h *and* still be inside a 170px box. With the standard
+  // window that is arithmetically impossible, so this sign gets its own.
+  { id:'stopline', cat:'sign', kind:'stop', face:'octagon', pict:'STOP', openDist:1000,
+    label:'Stop line', hud:'STOP',
+    rule:'Come to a full stop inside the marked box before the line.',
+    ok:g => g.player.speed <= CONFIG.stopSpeed },
+
+  { id:'lim80', limit:80, cat:'sign', kind:'sign', face:'redring', pict:'80',
+    label:'Speed limit 80', hud:'MAX 80',
+    rule:'Be at 80 km/h or less.', ok:g => g.player.speed <= 80 },
+
+  { id:'lim60', limit:60, cat:'sign', kind:'sign', face:'redring', pict:'60',
+    label:'Speed limit 60', hud:'MAX 60',
+    rule:'Be at 60 km/h or less.', ok:g => g.player.speed <= 60 },
+
+  { id:'lim40', limit:40, cat:'sign', kind:'sign', face:'redring', pict:'40',
+    label:'Speed limit 40', hud:'MAX 40',
+    rule:'Be at 40 km/h or less.', ok:g => g.player.speed <= 40 },
+
+  { id:'signals', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'signals',
+    label:'Traffic signals ahead', hud:'SIGNALS 40',
+    rule:'Slow to 40 km/h or less and expect to stop.',
+    ok:g => g.player.speed <= 40 },
+
+  { id:'cyclists', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'cycle',
+    label:'Cyclists', hud:'CYCLISTS 40',
+    rule:'Slow to 40 km/h or less and leave room.',
+    ok:g => g.player.speed <= 40 },
+
+  { id:'animals', limit:40, cat:'warn', kind:'sign', face:'triangle', pict:'animal',
+    label:'Animals crossing', hud:'ANIMALS 40',
+    rule:'Slow to 40 km/h or less.', ok:g => g.player.speed <= 40 },
+
+  { id:'bump', limit:35, cat:'warn', kind:'sign', face:'triangle', pict:'bump',
+    label:'Uneven road', hud:'BUMP 35',
+    rule:'Slow to 35 km/h or less.', ok:g => g.player.speed <= 35 },
+
+  /* ---- zones: a marked BAND of road, limit held from end to end ----- */
+  { id:'pedX', cat:'zone', kind:'zone', face:'triangle', pict:'person',
+    zone:{ len:360, limit:30, style:'crossing' },
+    label:'Pedestrian crossing', hud:'CROSSING 30',
+    rule:'Hold 30 km/h or less right across the crossing.',
+    ok:g => g.player.speed <= 30 },
+
+  { id:'school', cat:'zone', kind:'zone', face:'triangle', pict:'children',
+    zone:{ len:740, limit:30, style:'school' },
+    label:'School zone', hud:'SCHOOL 30',
+    rule:'Hold 30 km/h or less for the whole zone.',
+    ok:g => g.player.speed <= 30 },
+
+  { id:'works', cat:'zone', kind:'zone', face:'triangle', pict:'worker',
+    zone:{ len:630, limit:40, style:'works' },
+    label:'Roadworks', hud:'ROADWORKS 40',
+    rule:'Hold 40 km/h or less through the works.',
+    ok:g => g.player.speed <= 40 },
+
+  { id:'slippery', cat:'zone', kind:'zone', face:'triangle', pict:'skid',
+    zone:{ len:530, limit:45, style:'slippery' },
+    label:'Slippery road', hud:'SLIPPERY 45',
+    rule:'Hold 45 km/h or less until the surface improves.',
+    ok:g => g.player.speed <= 45 },
+
+  // Rain is a stretch of weather you drive through, not a single sign. Wipers on
+  // AND a wet-road speed, held from one end to the other.
+  { id:'rain', cat:'zone', kind:'zone', face:'blue', pict:'rain', act:'wipers',
+    zone:{ len:1050, limit:60, style:'rain', extra:'WIPERS ON' },
+    label:'Rain', hud:'RAIN 60 + WIPERS',
+    rule:'Wipers ON and 60 km/h or less for the whole wet stretch.',
+    ok:g => g.controls.wipers && g.player.speed <= 60 },
+
+  /* ---- hazards ----------------------------------------------------- */
+  { id:'pothole', cat:'hazard', kind:'hazard', pict:'pothole', crash:false,
+    label:'Pothole', hud:'POTHOLE',
+    rule:'Steer around it.',
+    ok:g => g.player.slot !== g.cue.slot },
+
+  { id:'cones', cat:'hazard', kind:'hazard', pict:'cones', crash:false,
+    label:'Cones', hud:'CONES — LANE CLOSED',
+    rule:'The lane is closed. Move out of it.',
+    ok:g => g.player.slot !== g.cue.slot },
+
+  // Fatal at speed, survivable if you were creeping — you'd have stopped behind
+  // it in real life, and a driver boxed in with nowhere to go shouldn't be killed
+  // for slowing down correctly.
+  { id:'stopped', cat:'hazard', kind:'hazard', pict:'stoppedcar', crash:true,
+    crashUnless:g => g.player.speed <= 15,
+    label:'Broken-down vehicle', hud:'STOPPED VEHICLE',
+    rule:'Change lane to pass, or slow right down. Hitting it at speed ends the lesson.',
+    ok:g => g.player.slot !== g.cue.slot },
+
+  { id:'pedestrian', cat:'hazard', kind:'hazard', pict:'personroad', crash:true,
+    crashUnless:g => g.player.speed <= 30, slow:30,
+    label:'Person in the road', hud:'PERSON AHEAD — BRAKE TO 30',
+    rule:'Slow to 30 km/h or less and go round them. Hitting them above 30 ends the lesson.',
+    ok:g => g.player.speed <= 30 },
+
+  /* openDist 1080, not the default 720. The target is 30 km/h (raised from 20 on
+     2026-08-20): braking 80 -> 30 takes 1.56s and covers 533px. At 80km/h the
+     world moves 496px/s, so the default 720 would leave (720-533)/496 = 0.38s of
+     reaction. 1080 leaves 1.10s — enough for a human, still short enough that you
+     have to be reading the road rather than reacting to it. */
+  { id:'child', cat:'hazard', kind:'hazard', pict:'child', crash:true, running:true,
+    openDist:1080,
+    crashUnless:g => g.player.speed <= 30, slow:30,
+    label:'Child runs into the road', hud:'CHILD — BRAKE TO 30',
+    rule:'No warning sign. Brake to 30 km/h or less the moment you see them.',
+    ok:g => g.player.speed <= 30 },
+
+  /* ---- vehicle controls -------------------------------------------- */
+  { id:'tunnel', cat:'action', kind:'sign', face:'blue', pict:'tunnel', act:'lights',
+    label:'Tunnel ahead', hud:'TUNNEL',
+    rule:'Switch the headlights ON.',
+    ok:g => pressedIn(g,'lights') && g.controls.lights },
+
+];
+const CAT_LABEL = { sign:'Signs', warn:'Warnings', zone:'Zones', hazard:'Hazards',
+                    action:'Vehicle control' };
+
+// Cues that only make sense on a two-lane-each-way road
+// Cues that only make sense — or are only survivable — on a two-lane-each-way
+// road. A broken-down car or a coned-off lane on a single-lane stretch would be
+// physically unavoidable, so those are kept off narrow road.
+// Anything you can only answer by changing lane is unfair on a single-lane road,
+// where there is nowhere to go. Those cues are kept to two-lane stretches.
+const NEEDS_TWO_LANES = new Set(['stopped','cones',
+                                 'pothole','pedestrian','child']);
+
+function pressedIn(g, act){ return g.cue.firstAct === act; }
+
+/* --- 3. ROAD MODEL ---------------------------------------------------
+ * The road is a list of segments, each 1 or 2 lanes in each direction, with a
+ * taper between changes. Positions are stored as a "slot" counted from the
+ * right-hand kerb inward: slot 0 is always the outer lane you drive in.
+ *   2 lanes each way: slot 0,1 = yours   slot 2,3 = oncoming
+ *   1 lane each way:  slot 0   = yours   slot 1   = oncoming
+ * Storing slots from the right is what makes a lane vanishing safe to handle —
+ * when the road narrows, the inner lane becomes oncoming, exactly as in life.
+ * ------------------------------------------------------------------- */
+function roadAt(worldY){
+  const segs = G.segments;
+  let seg = segs[0];
+  for (const s of segs) if (worldY >= s.y0) seg = s;
+  const lanesEach = seg.lanesEach;
+  let halfW = lanesEach * CONFIG.laneW;
+  // taper into this segment from the previous one
+  const prev = segs[segs.indexOf(seg) - 1];
+  if (prev && worldY < seg.y0 + CONFIG.taper) {
+    const t = (worldY - seg.y0) / CONFIG.taper;
+    halfW = lerp(prev.lanesEach * CONFIG.laneW, halfW, ease(clamp(t, 0, 1)));
+  }
+  return { lanesEach, laneCount: lanesEach * 2, halfW, seg };
+}
+function slotCenterX(slot, worldY){
+  const r = roadAt(worldY);
+  const s = Math.min(slot, r.laneCount - 1);
+  const laneW = (r.halfW * 2) / r.laneCount;
+  return CX + r.halfW - laneW * (s + 0.5);
+}
+function isOncomingSlot(slot, worldY){
+  const r = roadAt(worldY);
+  return Math.min(slot, r.laneCount - 1) >= r.lanesEach;
+}
+function lerp(a,b,t){ return a + (b - a) * t; }
+function ease(t){ return t * t * (3 - 2 * t); }
+function clamp(v,a,b){ return v < a ? a : v > b ? b : v; }
+
+/* --- 4. STATE / INPUT ------------------------------------------------ */
+let VEHICLE = 'car';          // 'car' | 'moto' — chosen on the start screen
+let ACCOUNT = null;           // { npub, hex } once signed in with Nostr
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let G = null;
+
+function newState(){
+  return {
+    t: 0, phase: 'start',
+    player: { worldY: 0, slot: 0, slotFrom: 0, slotT: 1, speed: 0,
+              offRoad: 0, wrongWay: 0, stalled: 0, moved: false, prevLanesEach: 2,
+              offRoadTries: 0, lastOffRoadAt: -99 },
+    controls: { indL:false, indR:false, lights:false, wipers:false, horn:false,
+                hornAt:-99, lastPress:{}, onAt:{},
+                get hornRecent(){ return G && (G.t - this.hornAt) < 2.5; } },
+    segments: [{ y0: -2000, lanesEach: 2 }],
+    nextSegY: 3000,
+    cues: [], traffic: [], effects: [],
+    cueIndex: 0, completed: 0, points: 0,
+    byCat: { sign:{p:0,n:0}, warn:{p:0,n:0}, zone:{p:0,n:0}, hazard:{p:0,n:0}, action:{p:0,n:0} },
+    lastCueId: null, bag: [],
+    nextCueY: 1500, nextTrafficY: 1200, nextOncomingY: 1600,
+    flash: null, float: [], crashed: null, faults: 0, lost: [],
+    sid: newSessionId(),
+    env: { rain:0, tunnel:0 }
+  };
+}
+
+const held = { left:false, right:false, up:false, down:false };
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key;
+  if (k === 'ArrowLeft')  { held.left = true;  changeLane(1);  e.preventDefault(); }
+  if (k === 'ArrowRight') { held.right = true; changeLane(-1); e.preventDefault(); }
+  if (k === 'ArrowUp')    { held.up = true;   e.preventDefault(); }
+  if (k === 'ArrowDown')  { held.down = true; e.preventDefault(); }
+  // WASD drives the vehicle's controls, arrows drive the car itself.
+  const map = { 'a':'indL', 'd':'indR', 'w':'lights', 's':'wipers',
+                '1':'indL', '2':'indR', '3':'lights', '4':'wipers' };
+  if (map[k.toLowerCase()]) { press(map[k.toLowerCase()]); e.preventDefault(); }
+  if ((k === 'Enter' || k === ' ') && (G.phase === 'start' || G.phase === 'over')) {
+    restart(); e.preventDefault();
+  }
+  if (k === 'Escape' && G.phase === 'running') pause();
+});
+addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft')  held.left = false;
+  if (e.key === 'ArrowRight') held.right = false;
+  if (e.key === 'ArrowUp')    held.up = false;
+  if (e.key === 'ArrowDown')  held.down = false;
+});
+
+const stage = document.getElementById('stage');
+let brakeTouch = false, gasTouch = false;
+
+/* Touch steering: swipe left or right anywhere on the road, or tap a half.
+   A swipe is the primary gesture — tapping still works for anyone who tries it. */
+let touchStart = null;
+function onRoad(e){
+  return !(e.target.closest('#actions') || e.target.closest('#hud')
+        || e.target.closest('#pedals') || e.target.closest('.screen'));
+}
+stage.addEventListener('pointerdown', e => {
+  if (G.phase !== 'running' || !onRoad(e)) return;
+  touchStart = { x: e.clientX, y: e.clientY };
+});
+stage.addEventListener('pointerup', e => {
+  if (G.phase !== 'running' || !touchStart || !onRoad(e)) { touchStart = null; return; }
+  const dx = e.clientX - touchStart.x, dy = e.clientY - touchStart.y;
+  const r = stage.getBoundingClientRect();
+  const swipe = r.width * 0.06;                 // ~6% of the screen counts as a swipe
+  if (Math.abs(dx) > swipe && Math.abs(dx) > Math.abs(dy)) {
+    changeLane(dx < 0 ? 1 : -1);                // swipe right = move toward the kerb
+  } else if (Math.abs(dx) < swipe && Math.abs(dy) < swipe) {
+    changeLane((e.clientX - r.left) / r.width < 0.5 ? 1 : -1);   // plain tap
+  }
+  touchStart = null;
+});
+stage.addEventListener('pointercancel', () => touchStart = null);
+
+// dedicated lane pads, for anyone who would rather press than swipe
+document.getElementById('laneL').addEventListener('click', () => changeLane(1));
+document.getElementById('laneR').addEventListener('click', () => changeLane(-1));
+function pedal(el, set){
+  const on  = e => { e.preventDefault(); set(true);  el.classList.add('held'); };
+  const off = e => { if (e) e.preventDefault(); set(false); el.classList.remove('held'); };
+  el.addEventListener('pointerdown', on);
+  ['pointerup','pointerleave','pointercancel'].forEach(t => el.addEventListener(t, off));
+  return off;
+}
+/* GAS latches (2026-08-20). A four-minute thumb-hold on a pad that releases on
+   pointerleave is the top reason a phone run ends early: the thumb drifts, the
+   throttle cuts, and nothing says so. Tap to engage, tap again — or touch BRAKE
+   — to release. Only how gasTouch is set changes: no physics, no scoring, no
+   change to what any cue expects. The keyboard stays hold-to-go. */
+function latchPedal(el, set){
+  let on = false;
+  const apply = v => { on = v; set(v); el.classList.toggle('held', v); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); apply(!on); });
+  ['pointerup','pointercancel'].forEach(t =>
+    el.addEventListener(t, e => { if (e && e.cancelable) e.preventDefault(); }));
+  return () => apply(false);
+}
+const releaseGas   = latchPedal(document.getElementById('pedGas'), v => gasTouch = v);
+const releaseBrake = pedal(document.getElementById('pedBrake'),
+                           v => { brakeTouch = v; if (v) releaseGas(); });
+// only BRAKE is released by lifting anywhere; GAS is latched and stays put
+addEventListener('pointerup',     () => { releaseBrake(); });
+addEventListener('pointercancel', () => { releaseBrake(); });
+document.querySelectorAll('.abtn').forEach(b =>
+  b.addEventListener('click', () => press(b.dataset.act)));
+
+function press(act){
+  if (G.phase !== 'running') return;
+  const c = G.controls;
+  c.lastPress[act] = G.t;
+  // Bind the press only to an open cue that actually *asks* for a control, and
+  // never to a zone. Otherwise switching the wipers on for a rain section would
+  // be swallowed as the answer to a tunnel sign that happened to be open too.
+  // If an active zone is asking for exactly this control — wipers while it's
+  // raining — the press belongs to the zone and must not be consumed as the
+  // answer to a sign that happens to be open at the same time.
+  const zoneWants = G.cues.some(c => (c.state === 'open' || c.state === 'inzone')
+                                     && c.def.zone && c.def.act === act);
+  if (!zoneWants) {
+    const target = G.cues.find(c => c.state === 'open' && c.def.act && !c.def.zone
+                                    && c.firstAct === undefined);
+    if (target) target.firstAct = act;
+  }
+  if (act === 'indL')   { c.indL = !c.indL; if (c.indL) c.indR = false; }
+  if (act === 'indR')   { c.indR = !c.indR; if (c.indR) c.indL = false; }
+  if (act === 'lights') c.lights = !c.lights;
+  if (act === 'wipers') c.wipers = !c.wipers;
+  // stamp the moment anything came on, so the 10-second cap can find it
+  for (const k of ['indL','indR','lights','wipers']) if (c[k] && !c.onAt[k]) c.onAt[k] = G.t;
+  for (const k of ['indL','indR','lights','wipers']) if (!c[k]) c.onAt[k] = 0;
+  if (act === 'horn')   { c.horn = true; c.hornAt = G.t; }
+  syncButtons();
+}
+function syncButtons(){
+  const c = G.controls;
+  document.querySelectorAll('.abtn').forEach(b => {
+    const a = b.dataset.act;
+    b.classList.toggle('on', !!(a === 'horn' ? c.hornRecent : c[a]));
+  });
+}
+
+// slot increases leftward (toward oncoming). dir +1 = move left/inward.
+function changeLane(dir){
+  if (G.phase !== 'running') return;
+  const p = G.player;
+  if (p.slotT < 1) return;
+  const r = roadAt(p.worldY);
+  const target = p.slot + dir;
+  /* Steering at the edge once is a mistake. Doing it repeatedly is a decision,
+     and a driving trainer should not let you grind the verge for four minutes.
+     The window resets, so three scattered errors across a run are still just
+     three faults — it takes CONFIG.offRoadLimit attempts in quick succession. */
+  if (target < 0 || target > r.laneCount - 1) {
+    p.offRoad = 0.35;
+    if (G.t - p.lastOffRoadAt > CONFIG.offRoadWindow) p.offRoadTries = 0;
+    p.lastOffRoadAt = G.t;
+    p.offRoadTries++;
+    if (p.offRoadTries >= CONFIG.offRoadLimit) return crash('Drove off the road');
+    if (p.offRoadTries === CONFIG.offRoadLimit - 1)
+      flash('Stay on the road — once more ends the run', '#ff5f57');
+    else fault(target < 0 ? 'Left the tarmac' : 'Off the far side of the road');
+    return;
+  }
+  p.slotFrom = p.slot; p.slot = target; p.slotT = 0;
+  if (isOncomingSlot(target, p.worldY) && !isOncomingSlot(p.slotFrom, p.worldY))
+    fault('Crossed the centre line');
+}
+
+/* --- 5. GENERATION --------------------------------------------------- */
+function extendRoad(){
+  const p = G.player;
+  while (G.nextSegY < p.worldY + 9000) {
+    const last = G.segments[G.segments.length - 1];
+    /* Constant two lanes each way (2026-08-20, Norman). The road used to drop to
+       one lane and merge you across, which fired a penalty message for something
+       the road did to you rather than something you did wrong. The narrows cue
+       went with it; there is now nothing to merge into and nothing to warn about. */
+    const lanesEach = 2;
+    void last;
+    G.segments.push({ y0: G.nextSegY, lanesEach });
+    G.nextSegY += CONFIG.segMin + Math.random() * (CONFIG.segMax - CONFIG.segMin);
+  }
+  if (G.segments.length > 8) G.segments.splice(0, G.segments.length - 8);
+}
+
+function drawFromBag(){
+  if (!G.bag.length) {
+    G.bag = CUE_LIBRARY.slice();
+    for (let i = G.bag.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      [G.bag[i], G.bag[j]] = [G.bag[j], G.bag[i]];
+    }
+    if (G.bag[0].id === G.lastCueId && G.bag.length > 1) [G.bag[0], G.bag[1]] = [G.bag[1], G.bag[0]];
+  }
+  return G.bag.pop();
+}
+
+function spawnCue(){
+  if (G.cueIndex >= CONFIG.totalCues) return;
+  let y = G.nextCueY;
+  const lanesHere = roadAt(y).lanesEach;
+  // pull a cue that makes sense for the road it will land on
+  // A lane-change cue must have two lanes for its whole approach, not just at
+  // the sign — otherwise the road narrows underneath you mid-manoeuvre.
+  const lanesApproach = roadAt(y - CONFIG.cueOpenDist).lanesEach;
+  const lanesAfter = roadAt(y + 400).lanesEach;
+  const twoLaneOK = lanesHere >= 2 && lanesApproach >= 2 && lanesAfter >= 2;
+  let def = null;
+  for (let tries = 0; tries < 8; tries++) {
+    const d = drawFromBag();
+    if (!twoLaneOK && NEEDS_TWO_LANES.has(d.id)) continue;
+    def = d; break;
+  }
+  if (!def) def = CUE_LIBRARY.find(d => !NEEDS_TWO_LANES.has(d.id));
+  G.lastCueId = def.id;
+
+  // A cue with a longer-than-normal window needs more road in front of it, or
+  // its window would open on top of the previous cue's.
+  const od = def.openDist || CONFIG.cueOpenDist;
+  if (od > CONFIG.cueGap) y += od - CONFIG.cueGap;
+
+  const r = roadAt(y);
+  const cue = {
+    def, n: ++G.cueIndex, worldY: y,
+    zoneEnd: def.zone ? y + def.zone.len : null,
+    boxStart: null, boxEnd: null,
+    slot: def.kind === 'hazard' ? (Math.random() < 0.5 || r.lanesEach < 2 ? 0 : 1) : null,
+    state: 'pending', tOpen: 0, tSatisfied: -1, scored: false,
+    entered: false, violated: false, stoppedInBox: false,
+    runT: 0, runX: 0
+  };
+
+  // a stop line has a marked box you must be stationary inside
+  if (def.kind === 'stop') { cue.boxEnd = y; cue.boxStart = y - CONFIG.stopBoxLen; }
+  // a child runs out with no warning — it starts at the kerb
+  if (def.running) cue.runX = 1;
+
+  G.cues.push(cue);
+  G.nextCueY = y + (def.zone ? def.zone.len : 0)
+             + CONFIG.cueGap + Math.random() * CONFIG.cueGapJitter;
+}
+
+function spawnTraffic(){
+  const p = G.player;
+  if (G.nextTrafficY < p.worldY + 3000) {
+    const y = G.nextTrafficY;
+    const r = roadAt(y);
+    const slot = r.lanesEach < 2 ? 0 : ((Math.random() * 2) | 0);
+    const other = slot === 0 ? 1 : 0;
+    const boxedIn = r.lanesEach > 1 && G.traffic.some(v =>
+      v.dir === 1 && v.slot === other && Math.abs(v.worldY - y) < 900);
+    if (!nearCue(y) && !boxedIn) {
+      const bike = Math.random() < CONFIG.bikeChance;
+      G.traffic.push({
+        slot, worldY: y, dir: 1, bike,
+        base: rand(CONFIG.trafficSpeed) * (bike ? 1.12 : 1), speed: 0,
+        driftAmp: Math.random() * CONFIG.trafficDrift,
+        driftRate: 0.25 + Math.random() * 0.5, phase: Math.random() * 7,
+        hue: bike ? '#d9d24a' : pick(['#5b6bb5','#7a5bb5','#b55b7a','#4f8f6a','#8a7a4f'])
+      });
+    }
+    G.nextTrafficY += rand(CONFIG.trafficGap);
+  }
+  const ramping = CONFIG.ramp.enabled && G.cueIndex <= CONFIG.ramp.cues;
+  if (G.nextOncomingY < p.worldY + 3200) {
+    const y = G.nextOncomingY;
+    const r = roadAt(y);
+    if (!ramping && !nearCue(y)) {
+      const bike = Math.random() < CONFIG.bikeChance * 0.6;
+      G.traffic.push({
+        slot: r.lanesEach + ((Math.random() * r.lanesEach) | 0), worldY: y, dir: -1, bike,
+        base: rand(CONFIG.oncomingSpeed), speed: 0,
+        driftAmp: Math.random() * CONFIG.trafficDrift,
+        driftRate: 0.25 + Math.random() * 0.5, phase: Math.random() * 7,
+        hue: bike ? '#d9d24a' : pick(['#c2c7d6','#aab0c2','#cdd3e0'])
+      });
+    }
+    G.nextOncomingY += rand(CONFIG.oncomingGap);
+  }
+}
+function nearCue(y){
+  return G.cues.some(c => {
+    const pad = 340;
+    return y > (c.boxStart || c.worldY) - pad && y < (c.zoneEnd || c.worldY) + pad;
+  });
+}
+function rand(r){ return r[0] + Math.random() * (r[1] - r[0]); }
+function pick(a){ return a[(Math.random() * a.length) | 0]; }
+
+/* --- 6. UPDATE -------------------------------------------------------- */
+let lastFrame = typeof performance !== 'undefined' ? performance.now() : 0;
+function frame(now){
+  let dt = (now - lastFrame) / 1000;
+  lastFrame = now;
+  if (dt > 0.05) dt = 0.05;
+  if (G.phase === 'running') { G.t += dt; update(dt); }
+  render();
+  requestAnimationFrame(frame);
+}
+
+function update(dt){
+  const p = G.player;
+  // A motorcycle accelerates harder and stops shorter, and is a smaller target.
+  const moto = VEHICLE === 'moto';
+  const accel = CONFIG.accel * (moto ? 1.25 : 1);
+  const brakeF = CONFIG.brake * (moto ? 1.1 : 1);
+
+  /* speed — fully the driver's, sustained */
+  const braking  = held.down || brakeTouch;
+  const throttle = held.up   || gasTouch;
+  if (braking)       p.speed -= brakeF * dt;
+  else if (throttle) p.speed += accel * dt;
+  else               p.speed -= CONFIG.coast * dt;
+  p.speed = clamp(p.speed, CONFIG.minSpeed, CONFIG.maxSpeed);
+  if (p.speed > CONFIG.stopSpeed) p.moved = true;
+  p.worldY += p.speed * CONFIG.pxPerKmh * dt;
+
+  if (p.slotT < 1) p.slotT = Math.min(1, p.slotT + dt / 0.2);
+  if (p.offRoad > 0) p.offRoad = Math.max(0, p.offRoad - dt);
+
+  /* Lane count is constant now, so no merge and no message. The clamp stays as
+     a cheap guard in case a segment ever varies again — silent either way. */
+  const r = roadAt(p.worldY);
+  if (p.slot > r.laneCount - 1) { p.slot = r.laneCount - 1; p.slotFrom = p.slot; p.slotT = 1; }
+  p.prevLanesEach = r.lanesEach;
+
+  /* wrong side of the road */
+  if (isOncomingSlot(p.slot, p.worldY)) {
+    p.wrongWay += dt;
+    if (p.wrongWay > 3) return crash('Wrong-way driving');
+  } else p.wrongWay = 0;
+
+  /* stall guard — stopping is legal, sitting forever is not */
+  // The stall timer is only suspended while you are actually *inside* a stop box
+  // or mid-turn. Suspending it merely because a stop line is somewhere ahead
+  // means a driver who halts short of the box freezes the run forever.
+  const mustStop = G.cues.some(c => c.boxStart !== null &&
+                    p.worldY >= c.boxStart - 40 && p.worldY <= c.boxEnd + 40);
+  if (p.speed < CONFIG.stopSpeed && !mustStop) {
+    const limit = p.moved ? CONFIG.stallLimit : CONFIG.startLimit;
+    p.stalled += dt;
+    if (p.stalled > limit * 0.5 && !G.flash)
+      flash(p.moved ? 'Move off — you are stopped in a live lane'
+                    : 'Press GAS to move off', '#f7b955');
+    if (p.stalled > limit) return crash(p.moved ? 'Stopped in the road' : 'Never moved off');
+  } else p.stalled = 0;
+
+  /* the clock — running out of time is a failure in its own right */
+  if (G.t >= CONFIG.timeLimit) return finish('Ran out of time');
+
+  extendRoad();
+  while (G.cues.length < 4 && G.cueIndex < CONFIG.totalCues) spawnCue();
+  spawnTraffic();
+
+  /* traffic — varied speeds */
+  for (const v of G.traffic) {
+    // Keep every vehicle on its own side as the road widens and narrows. Without
+    // this a car spawned in the inner lane of a wide stretch would still be
+    // *counted* in that lane after the road lost it, colliding with a car that
+    // was being drawn somewhere else entirely.
+    v.speed = Math.max(8, v.base + Math.sin(G.t * v.driftRate + v.phase) * v.driftAmp);
+    v.worldY += v.dir * v.speed * CONFIG.pxPerKmh * dt;
+    // Clamp AFTER moving: a car that crosses a taper this frame must be back on
+    // its own side before collisions are tested, or it is briefly counted in a
+    // lane it isn't being drawn in.
+    const vr = roadAt(v.worldY);
+    v.slot = v.dir === 1 ? clamp(v.slot, 0, vr.lanesEach - 1)
+                         : clamp(v.slot, vr.lanesEach, vr.laneCount - 1);
+  }
+  G.traffic = G.traffic.filter(v => v.worldY > p.worldY - 900 && v.worldY < p.worldY + 3800);
+
+  /* cues */
+  for (const cue of G.cues) {
+    const d = cue.def;
+    const dist = cue.worldY - p.worldY;
+
+    if (cue.state === 'pending' && dist <= (d.openDist || CONFIG.cueOpenDist)) {
+      cue.state = 'open'; cue.tOpen = G.t; G.completed++;
+    }
+    if (cue.state === 'open' && cue.tSatisfied < 0 && d.ok(ctxFor(cue))) cue.tSatisfied = G.t;
+
+    /* a child sprints across once you are close */
+    if (d.running && cue.state === 'open' && dist < 520) {
+      cue.runT = Math.min(1, cue.runT + dt * 0.75);
+      cue.runX = 1 - cue.runT * 1.6;
+    }
+
+    if (d.kind === 'stop') {
+      // must be stationary while inside the marked box
+      if (p.worldY >= cue.boxStart && p.worldY <= cue.boxEnd &&
+          p.speed <= CONFIG.stopSpeed && !cue.stoppedInBox) {
+        cue.stoppedInBox = true;
+        flash('Good stop — now proceed when clear', '#43d17c');
+      }
+      if (p.worldY > cue.boxEnd && !cue.scored) scoreCue(cue);
+    } else if (d.zone) {
+      if (cue.state === 'open' && dist <= 0) { cue.state = 'inzone'; cue.entered = true; }
+      if (cue.state === 'inzone') {
+        if (d.zone.style === 'rain') G.env.rain = 1;
+        // the first slice of the zone is a settling stretch and is not judged;
+        // after that the limit must be held all the way to the exit
+        const past = p.worldY - cue.worldY;
+        if (past > d.zone.len * CONFIG.zoneGrace && !d.ok(ctxFor(cue))) cue.violated = true;
+        if (p.worldY >= cue.zoneEnd && !cue.scored) scoreCue(cue);
+      }
+    } else {
+      if (cue.state === 'open' && dist <= 0 && !cue.scored) scoreCue(cue);
+    }
+  }
+  G.cues = G.cues.filter(c => (c.zoneEnd || c.worldY) > p.worldY - 500);
+
+  /* Following distance — an educational warning, not a penalty. A learner has no
+     mirrors and no engine note to judge closing speed by, so the game says it. */
+  const ps = currentSlotF();
+  let closing = null;
+  for (const v of G.traffic) {
+    if (v.dir !== 1 || Math.abs(v.slot - ps) > 0.45) continue;
+    const gapY = v.worldY - p.worldY;
+    if (gapY <= 0 || gapY > 420) continue;
+    const closeRate = p.speed - v.speed;
+    if (closeRate > 4 && (!closing || gapY < closing.gap)) closing = { gap: gapY, rate: closeRate };
+  }
+  if (closing && !G.flash) flash('Closing too fast — ease off', '#f7b955');
+
+  checkCollisions();
+
+  /* Coming out of a tunnel or a wet stretch, the controls go back off — with a
+     prompt, because switching them off again is part of the habit being taught.
+     It also keeps the cue winnable: leaving the lights on from the last tunnel
+     would make the next one impossible, since the press would switch them off. */
+  const tunnelWas = G.env.tunnel, rainWas = G.env.rain;
+  G.env.rain   = Math.max(0, G.env.rain   - dt * 0.1);
+  G.env.tunnel = Math.max(0, G.env.tunnel - dt * 0.22);
+  if (tunnelWas > 0 && G.env.tunnel === 0 && G.controls.lights) {
+    G.controls.lights = false;
+    flash('Out of the tunnel — headlights off', '#7aa2f7');
+  }
+  const inRain = G.cues.some(c => c.state === 'inzone' && c.def.zone.style === 'rain');
+  if (!inRain && rainWas > 0 && G.env.rain === 0 && G.controls.wipers) {
+    G.controls.wipers = false;
+    flash('Out of the rain — wipers off', '#7aa2f7');
+  }
+
+  /* Nothing stays switched on for more than CONFIG.controlMaxOn seconds. A real
+     driver cancels; here the section that needed it has always passed by then,
+     and a control left on silently breaks the next cue that asks for it. The
+     section-based cancels above still fire first when they apply. */
+  {
+    const c = G.controls;
+    const LABEL = { indL:'Left indicator', indR:'Right indicator',
+                    lights:'Headlights', wipers:'Wipers' };
+    for (const k of ['indL','indR','lights','wipers']) {
+      if (!c[k] || !c.onAt[k]) continue;
+      if (G.t - c.onAt[k] < CONFIG.controlMaxOn) continue;
+      if (k === 'lights' && G.env.tunnel > 0) continue;     // still in the dark
+      if (k === 'wipers' && inRain) continue;               // still raining
+      c[k] = false; c.onAt[k] = 0;
+      flash(LABEL[k] + ' off', '#7aa2f7');
+    }
+  }
+  G.float = G.float.filter(f => G.t - f.at < 1);
+  if (G.flash && G.t > G.flash.until) G.flash = null;
+
+  if (G.completed >= CONFIG.totalCues && !G.cues.some(c => !c.scored)) finish(null);
+  syncButtons();
+}
+
+function ctxFor(cue){ return { player: G.player, controls: G.controls, cue, t: G.t }; }
+
+
+function scoreCue(cue){
+  cue.scored = true; cue.state = 'done';
+  const d = cue.def;
+  let correct;
+  if (d.kind === 'stop') correct = cue.stoppedInBox;
+  else if (d.zone) correct = cue.entered && !cue.violated;
+  /* Judged at the moment you reach the cue, not "ever true while it was open":
+     slowing for a sign and speeding up again before it, or moving into a hazard's
+     lane after the window opened, used to score. Touching a hazard always loses it. */
+  else correct = !cue.hit && d.ok(ctxFor(cue));
+
+  const pts = correct ? CONFIG.pointsPerCue : 0;
+  G.points += pts;
+  const b = G.byCat[d.cat]; b.p += pts; b.n += CONFIG.pointsPerCue;
+  G.float.push({ at: G.t, pts, y: PLAYER_SCREEN_Y - 90 });
+  if (!correct) {
+    G.faults++;
+    let why = 'no reaction before the sign';
+    if (d.zone && cue.entered) why = 'exceeded ' + d.zone.limit + ' km/h inside the zone';
+    if (d.kind === 'stop') why = 'did not come to a full stop inside the box';
+    else if (d.kind === 'hazard' && cue.hit) why = 'drove into it';
+    else if (d.kind === 'hazard' && d.slow) why = 'still above ' + d.slow + ' km/h when you reached them';
+    else if (d.kind === 'hazard') why = 'did not move out of the lane in time';
+    else if (d.cat === 'action') why = 'the right control was not used in time';
+    else if (d.limit) why = 'still above ' + d.limit + ' km/h at the sign';
+    G.lost.push({ n: cue.n, label: d.label, why });
+    flash(d.label + ' — ' + why, '#ff5f57');
+  }
+  if (d.id === 'rain')   G.env.rain = 1;
+  if (d.id === 'tunnel') G.env.tunnel = 1;
+}
+
+function checkCollisions(){
+  const p = G.player;
+  const ps = currentSlotF();
+  for (const v of G.traffic) {
+    if (Math.abs(v.slot - ps) > 0.45) continue;
+    if (Math.abs(v.worldY - p.worldY) < CONFIG.carH * (VEHICLE === 'moto' ? 0.78 : 0.92)) {
+      return crash(v.dir === -1 ? 'Head-on collision'
+                 : v.bike ? 'Hit a motorcycle' : 'Rear-end collision');
+    }
+  }
+  for (const cue of G.cues) {
+    const d = cue.def;
+    if (d.kind !== 'hazard' || cue.hit) continue;
+    const hazSlot = d.running ? slotFromRunX(cue) : cue.slot;
+    if (hazSlot === null || Math.abs(hazSlot - ps) > 0.6) continue;
+    if (Math.abs(cue.worldY - p.worldY) < CONFIG.carH * 0.8) {
+      cue.hit = true;
+      const fatal = d.crash && (!d.crashUnless || !d.crashUnless(ctxFor(cue)));
+      if (fatal) return crash(d.id === 'child' ? 'Hit a child in the road'
+                            : d.id === 'pedestrian' ? 'Hit a pedestrian'
+                            : 'Hit a stopped vehicle');
+      fault('Hit the ' + d.label.toLowerCase());
+      p.speed = Math.max(0, p.speed - 18);
+    }
+  }
+}
+// a running child maps its screen-crossing position onto a lane slot
+function slotFromRunX(cue){
+  const r = roadAt(cue.worldY);
+  return clamp(Math.round((1 - cue.runX) * (r.laneCount - 1) * 0.5), 0, r.laneCount - 1);
+}
+function currentSlotF(){
+  const p = G.player;
+  return p.slotT >= 1 ? p.slot : p.slotFrom + (p.slot - p.slotFrom) * ease(p.slotT);
+}
+function fault(msg){ G.faults++; flash(msg, '#f7b955'); }
+function flash(text, color){ G.flash = { text, color, until: G.t + 1.4 }; }
+function crash(reason){
+  if (G.phase !== 'running') return;
+  G.crashed = { reason, cue: G.completed };
+  finish(reason);
+}
+
+/* --- 7. RENDER -------------------------------------------------------- */
+/* --- overhead street lighting -----------------------------------------
+ * Lit stretches recur on a fixed world cycle, so a given stretch of road is
+ * always lit the same way however the camera moves through it. Returns 0..1,
+ * ramping at the ends so a section doesn't switch on like a bulb.
+ * -------------------------------------------------------------------- */
+const LAMP_SPACING = 320;
+function litAt(worldY){
+  const CYCLE = 6400, LIT = 2400, RAMP = 320;
+  const x = ((worldY % CYCLE) + CYCLE) % CYCLE;
+  if (x > LIT) return 0;
+  return clamp(Math.min(x, LIT - x) / RAMP, 0, 1);
+}
+function lampSide(worldY){ return (Math.floor(worldY / LAMP_SPACING) % 2) ? 1 : -1; }
+
+function render(){
+  const W = CONFIG.W, H = CONFIG.H;
+  const p = G.player, camY = p.worldY;
+  const sy = wy => PLAYER_SCREEN_Y - (wy - camY);
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#141a16'; ctx.fillRect(0, 0, W, H);   // verge
+
+  ctx.save();
+  // --- road surface, sampled per row so a taper renders correctly ------
+  for (let y = -80; y < H + 80; y += 4) {
+    const wy = camY + (PLAYER_SCREEN_Y - y);
+    const hw = roadAt(wy).halfW;
+    ctx.fillStyle = '#22252e';
+    ctx.fillRect(CX - hw, y, hw * 2, 4);
+    ctx.fillStyle = '#2c3140';
+    ctx.fillRect(CX - hw - 8, y, 8, 4);
+    ctx.fillRect(CX + hw, y, 8, 4);
+  }
+
+  // --- lane dashes + centre line, drawn in world space ----------------
+  const DASH = 64;
+  const startY = Math.floor((camY - 400) / DASH) * DASH;
+  for (let wy = startY; wy < camY + 1300; wy += DASH) {
+    const y = sy(wy);
+    if (y < -60 || y > H + 60) continue;
+    const r = roadAt(wy);
+    const laneW = (r.halfW * 2) / r.laneCount;
+    for (let i = 1; i < r.laneCount; i++) {
+      const x = CX - r.halfW + laneW * i;
+      if (i === r.lanesEach) continue;              // centre line, drawn below
+      ctx.fillStyle = '#3a4054';
+      ctx.fillRect(x - 1.5, y - 34, 3, 34);
+    }
+    const cxLine = CX - r.halfW + laneW * r.lanesEach;
+    ctx.fillStyle = isOncomingSlot(p.slot, p.worldY) ? '#ff5f57' : '#c9a227';
+    ctx.fillRect(cxLine - 4.5, y - DASH, 3, DASH);
+    ctx.fillRect(cxLine + 1.5, y - DASH, 3, DASH);
+  }
+
+  /* --- light pools on the tarmac, under each lamp head ----------------
+     Drawn on the road and under everything else, so cars and signs sit inside
+     the light rather than being washed out by it. */
+  for (let wy = Math.floor((camY - 600) / LAMP_SPACING) * LAMP_SPACING;
+       wy < camY + 1400; wy += LAMP_SPACING) {
+    const lit = litAt(wy);
+    if (lit <= 0) continue;
+    const y = sy(wy);
+    if (y < -260 || y > H + 260) continue;
+    const rr = roadAt(wy);
+    const lx = CX + lampSide(wy) * (rr.halfW - 46);
+    const g = ctx.createRadialGradient(lx, y, 8, lx, y, 240);
+    g.addColorStop(0,    'rgba(255,228,158,' + (0.26 * lit).toFixed(3) + ')');
+    g.addColorStop(0.5,  'rgba(255,222,150,' + (0.11 * lit).toFixed(3) + ')');
+    g.addColorStop(1,    'rgba(255,222,150,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(lx, y, 250, 132, 0, 0, 7); ctx.fill();
+  }
+
+  // --- roadside posts: unambiguous forward motion ----------------------
+  const POST = 150;
+  for (let wy = Math.floor((camY - 300) / POST) * POST; wy < camY + 1300; wy += POST) {
+    const y = sy(wy);
+    if (y < -20 || y > H + 20) continue;
+    const hw = roadAt(wy).halfW;
+    for (const x of [CX - hw - 22, CX + hw + 17]) {
+      ctx.fillStyle = '#5a6172'; ctx.fillRect(x, y - 14, 5, 26);
+      ctx.fillStyle = '#d8dbe4'; ctx.fillRect(x, y - 14, 5, 7);
+    }
+  }
+
+  // --- painted warning before every narrowing, independent of the sign cues --
+  for (const seg of G.segments) {
+    if (seg.lanesEach !== 1) continue;
+    const warnY = seg.y0 - 620;
+    const y = sy(warnY);
+    if (y < -80 || y > H + 80) continue;
+    const hw = roadAt(warnY).halfW;
+    ctx.save();
+    ctx.fillStyle = 'rgba(247,185,85,.9)';
+    ctx.font = '800 19px ui-sans-serif,system-ui,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ROAD NARROWS — MERGE RIGHT', CX, y);
+    ctx.strokeStyle = 'rgba(247,185,85,.7)'; ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      const cy = y + 34 + i * 26;
+      ctx.beginPath();
+      ctx.moveTo(CX - hw * 0.55, cy); ctx.lineTo(CX, cy + 16);
+      ctx.lineTo(CX + hw * 0.55, cy); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const cue of G.cues) if (cue.def.zone) drawZone(cue, sy);
+  for (const cue of G.cues) if (cue.boxStart !== null) drawStopBox(cue, sy);
+
+  for (const v of G.traffic) {
+    const y = sy(v.worldY);
+    if (y < -140 || y > H + 140) continue;
+    drawVehicle(slotCenterX(v.slot, v.worldY), y, v.hue, v.dir === -1, v.bike);
+  }
+
+  for (const cue of G.cues) {
+    const y = sy(cue.worldY);
+    if (y < -220 || y > H + 220) continue;
+    if (cue.def.kind === 'hazard') drawHazard(cue, y);
+    else drawRoadsideSign(cue, y);
+  }
+
+  ctx.restore();
+
+  // --- player, always upright and centred ------------------------------
+  const px = slotCenterX(currentSlotF(), p.worldY) + (p.offRoad > 0 ? Math.sin(G.t * 40) * 6 : 0);
+  drawVehicle(px, PLAYER_SCREEN_Y, '#e8eaf2', false, VEHICLE === 'moto', true);
+
+  if (G.env.tunnel > 0) {
+    ctx.fillStyle = `rgba(4,6,12,${0.6 * G.env.tunnel * (G.controls.lights ? 0.5 : 1)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (G.env.rain > 0) drawRain(G.env.rain * (G.controls.wipers ? 0.35 : 1));
+
+  /* --- the lamps themselves, overhead so they sit above the traffic ---- */
+  for (let wy = Math.floor((camY - 400) / LAMP_SPACING) * LAMP_SPACING;
+       wy < camY + 1400; wy += LAMP_SPACING) {
+    const lit = litAt(wy);
+    if (lit <= 0) continue;
+    const y = sy(wy);
+    if (y < -60 || y > H + 60) continue;
+    const rr = roadAt(wy);
+    const side = lampSide(wy);
+    const baseX = CX + side * (rr.halfW + 16);
+    const headX = CX + side * (rr.halfW - 46);
+    ctx.strokeStyle = 'rgba(150,158,178,' + (0.35 + 0.35 * lit).toFixed(3) + ')';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(baseX, y); ctx.lineTo(headX, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,128,146,.85)';
+    ctx.beginPath(); ctx.arc(baseX, y, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,238,186,' + (0.45 + 0.55 * lit).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(headX, y, 13, 6.5, 0, 0, 7); ctx.fill();
+  }
+
+  drawHUDOverlays();
+}
+
+function drawHUDOverlays(){
+  const W = CONFIG.W;
+  const zc = G.cues.find(c => c.state === 'inzone');
+  if (zc) {
+    const bad = zc.violated || !zc.def.ok(ctxFor(zc));
+    ctx.fillStyle = bad ? 'rgba(120,26,26,.92)' : 'rgba(20,32,52,.92)';
+    ctx.fillRect(0, 80, W, 52);
+    ctx.fillStyle = bad ? '#ffb0ab' : '#cbd5ef';
+    ctx.font = '800 24px ui-sans-serif,system-ui,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(zc.def.hud + (bad ? '  — TOO FAST' : ''), W / 2, 100);
+    ctx.font = '700 16px ui-sans-serif,system-ui,sans-serif';
+    ctx.fillText(bad ? 'slow down now' : 'hold this speed to the end of the zone', W / 2, 121);
+  }
+  for (const f of G.float) {
+    const k = (G.t - f.at);
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = f.pts ? '#43d17c' : '#ff5f57';
+    ctx.font = '700 32px ui-sans-serif,system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(f.pts ? '+1' : '0', CONFIG.W / 2, f.y - k * 60);
+    ctx.globalAlpha = 1;
+  }
+  if (G.flash) {
+    ctx.fillStyle = 'rgba(10,12,18,.82)';
+    ctx.fillRect(0, CONFIG.H * 0.5 - 32, CONFIG.W, 58);
+    ctx.fillStyle = G.flash.color;
+    ctx.font = '700 26px ui-sans-serif,system-ui,sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(G.flash.text, CONFIG.W / 2, CONFIG.H * 0.5 - 4);
+  }
+  document.getElementById('hSpeed').textContent = Math.round(G.player.speed);
+  document.getElementById('hCue').textContent = Math.min(G.completed, CONFIG.totalCues);
+  document.getElementById('hScore').textContent =
+    G.completed >= CONFIG.minCuesForScore ? pct() + '%' : '—';
+  const left = Math.max(0, CONFIG.timeLimit - G.t);
+  document.getElementById('hTime').textContent =
+    Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
+  document.getElementById('cTime').classList.toggle('low', left < 45);
+}
+
+/* A motorcycle drawn as a motorcycle: two wheels, forks, bars and a rider seen
+   from above — not a narrow car. */
+function drawBikeBody(hue, flipped, isPlayer){
+  const w = 24, h = 58;
+  ctx.save();
+  if (flipped) ctx.rotate(Math.PI);
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(3, 5, w * 0.42, h * 0.44, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#12151c';                         // wheels
+  roundRectOn(ctx, -4.5, -h / 2, 9, 17, 4); ctx.fill();
+  roundRectOn(ctx, -4.5, h / 2 - 17, 9, 17, 4); ctx.fill();
+  ctx.strokeStyle = '#8d96ad'; ctx.lineWidth = 2.5;  // front forks
+  ctx.beginPath();
+  ctx.moveTo(-4, -h * 0.34); ctx.lineTo(-4, -h * 0.16);
+  ctx.moveTo(4, -h * 0.34);  ctx.lineTo(4, -h * 0.16); ctx.stroke();
+  ctx.strokeStyle = '#aab2c5'; ctx.lineWidth = 3;    // handlebars
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.58, -h * 0.28); ctx.lineTo(w * 0.58, -h * 0.28); ctx.stroke();
+  ctx.fillStyle = hue;                               // tank + fairing
+  roundRectOn(ctx, -w * 0.30, -h * 0.24, w * 0.60, h * 0.42, 5); ctx.fill();
+  ctx.fillStyle = '#1b1f2a';                         // seat
+  roundRectOn(ctx, -w * 0.26, h * 0.12, w * 0.52, h * 0.20, 4); ctx.fill();
+  ctx.fillStyle = '#2a2f3f';                         // rider shoulders
+  roundRectOn(ctx, -w * 0.44, -h * 0.10, w * 0.88, h * 0.28, 6); ctx.fill();
+  ctx.fillStyle = isPlayer ? '#e8eaf2' : '#495066';  // helmet
+  ctx.beginPath(); ctx.arc(0, -h * 0.13, w * 0.30, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0e1118';                         // visor
+  roundRectOn(ctx, -w * 0.22, -h * 0.22, w * 0.44, w * 0.17, 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawVehicle(x, y, hue, flipped, bike, isPlayer){
+  const w = bike ? 24 : CONFIG.carW;
+  const h = bike ? 58 : CONFIG.carH;
+  ctx.save(); ctx.translate(x, y);
+  if (bike) {
+    drawBikeBody(hue, flipped, isPlayer);
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.fillRect(-w/2 + 3, -h/2 + 5, w, h);
+    ctx.fillStyle = hue;
+    roundRectOn(ctx, -w/2, -h/2, w, h, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(10,14,22,.75)';
+    roundRectOn(ctx, -w/2 + 6, -h/2 + (flipped ? h - 26 : 12), w - 12, 18, 4); ctx.fill();
+  }
+  if (isPlayer) {
+    const c = G.controls;
+    if (c.lights) {
+      const g = ctx.createLinearGradient(0, -h/2, 0, -h/2 - 160);
+      g.addColorStop(0, 'rgba(255,240,180,.28)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-w/2, -h/2); ctx.lineTo(-w, -h/2 - 160);
+      ctx.lineTo(w, -h/2 - 160); ctx.lineTo(w/2, -h/2); ctx.fill();
+    }
+    const blink = Math.floor(G.t * 3) % 2 === 0;
+    if (c.indL && blink) { ctx.fillStyle = '#ffb347'; ctx.fillRect(-w/2 - 6, -h/2 + 6, 7, 13); }
+    if (c.indR && blink) { ctx.fillStyle = '#ffb347'; ctx.fillRect(w/2 - 1, -h/2 + 6, 7, 13); }
+    if (c.hornRecent) {
+      ctx.strokeStyle = 'rgba(122,162,247,.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 44 + Math.sin(G.t * 18) * 5, 0, 7); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawStopBox(cue, sy){
+  const y0 = sy(cue.boxEnd), y1 = sy(cue.boxStart);
+  const r = roadAt(cue.worldY);
+  const hw = r.halfW, laneW = (hw * 2) / r.laneCount;
+  const x0 = CX + hw - laneW * r.lanesEach, x1 = CX + hw;   // your side only
+  if (y1 < -60 || y0 > CONFIG.H + 60) return;
+  ctx.save();
+  const done = cue.stoppedInBox;
+  ctx.fillStyle = done ? 'rgba(67,209,124,.16)' : 'rgba(255,255,255,.09)';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeStyle = done ? '#43d17c' : 'rgba(255,255,255,.55)';
+  ctx.setLineDash([10, 8]); ctx.lineWidth = 2;
+  ctx.strokeRect(x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fff';                       // the stop line itself
+  ctx.fillRect(x0, y0 - 7, x1 - x0, 7);
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.font = '800 20px ui-sans-serif,system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(done ? 'STOPPED' : 'STOP HERE', (x0 + x1) / 2, (y0 + y1) / 2);
+
+  ctx.restore();
+}
+
+function drawZone(cue, sy){
+  const z = cue.def.zone;
+  const y0 = sy(cue.zoneEnd), y1 = sy(cue.worldY);
+  if (y1 < -40 || y0 > CONFIG.H + 40) return;
+  const hw = roadAt(cue.worldY).halfW;
+  const inside = cue.state === 'inzone', bad = cue.violated;
+  const tint = { crossing:'#7aa2f7', school:'#f5c518', works:'#e08d3c',
+                 slippery:'#5fd0d8', rain:'#5b7fc7' }[z.style];
+  ctx.save();
+  ctx.globalAlpha = inside ? (bad ? 0.22 : 0.15) : 0.09;
+  ctx.fillStyle = bad ? '#ff5f57' : tint;
+  ctx.fillRect(CX - hw, y0, hw * 2, y1 - y0);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = bad ? '#ff5f57' : tint; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(CX - hw, y1); ctx.lineTo(CX + hw, y1);
+  ctx.moveTo(CX - hw, y0); ctx.lineTo(CX + hw, y0); ctx.stroke();
+
+  if (z.style === 'rain') {
+    ctx.strokeStyle = 'rgba(180,205,255,.35)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 60; i++) {
+      const rx = CX - hw + ((i * 137 + (G.t * 700) % (hw * 2)) % (hw * 2));
+      const ry = y0 + ((i * 211 + (G.t * 1200) % (y1 - y0 || 1)) % Math.max(1, y1 - y0));
+      ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 15);
+    }
+    ctx.stroke();
+  } else if (z.style === 'crossing') {
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (let wy = cue.worldY + 20; wy < cue.zoneEnd - 20; wy += 52)
+      ctx.fillRect(CX - hw + 6, sy(wy + 26), hw * 2 - 12, 26);
+  } else if (z.style === 'works') {
+    for (let wy = cue.worldY; wy < cue.zoneEnd; wy += 110) {
+      const cy = sy(wy);
+      for (const cx2 of [CX - hw + 10, CX + hw - 10]) drawCone(cx2, cy);
+    }
+  } else if (z.style === 'school') {
+    ctx.fillStyle = 'rgba(245,197,24,.5)';
+    for (let wy = cue.worldY; wy < cue.zoneEnd; wy += 260)
+      ctx.fillRect(CX - hw + 4, sy(wy) - 3, hw * 2 - 8, 6);
+  } else {
+    ctx.strokeStyle = 'rgba(95,208,216,.45)'; ctx.lineWidth = 2;
+    for (let wy = cue.worldY; wy < cue.zoneEnd; wy += 90) {
+      const cy = sy(wy);
+      ctx.beginPath(); ctx.moveTo(CX - hw + 14, cy);
+      ctx.bezierCurveTo(CX - hw*0.3, cy - 16, CX + hw*0.3, cy + 16, CX + hw - 14, cy);
+      ctx.stroke();
+    }
+  }
+  // the limit painted large on the surface, repeated down the length of the zone
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let wy = cue.worldY + 220; wy < cue.zoneEnd - 80; wy += 620) {
+    const ty = sy(wy);
+    if (ty < 30 || ty > CONFIG.H - 30) continue;
+    ctx.font = '900 46px ui-sans-serif,system-ui,sans-serif';
+    ctx.fillStyle = bad ? 'rgba(255,138,132,.6)' : 'rgba(255,255,255,.42)';
+    ctx.fillText(String(z.limit), CX, ty);
+    if (z.extra) {
+      ctx.font = '800 20px ui-sans-serif,system-ui,sans-serif';
+      ctx.fillText(z.extra, CX, ty + 36);
+    }
+  }
+  ctx.restore();
+}
+
+function drawCone(x, y){
+  ctx.fillStyle = '#f08c2e';
+  ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 8, y + 7);
+  ctx.lineTo(x - 8, y + 7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(x - 5, y - 2, 10, 3);
+}
+
+function drawHazard(cue, y){
+  const d = cue.def;
+  const slot = d.running ? slotFromRunX(cue) : cue.slot;
+  let x = slotCenterX(slot, cue.worldY);
+  if (d.running) {
+    const hw = roadAt(cue.worldY).halfW;
+    x = CX + hw * cue.runX;                    // runs in from the kerb
+  }
+  ctx.save(); ctx.translate(x, y);
+  if (d.pict === 'pothole') {
+    ctx.fillStyle = '#0b0d12';
+    ctx.beginPath(); ctx.ellipse(0, 0, 32, 19, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#3d434f'; ctx.lineWidth = 2; ctx.stroke();
+  } else if (d.pict === 'cones') {
+    for (let i = -1; i <= 1; i++) drawCone(i * 22, i * 14);
+  } else if (d.pict === 'stoppedcar') {
+    ctx.translate(0, 0);
+    drawVehicle(0, 0, '#8b3a3a', false, false);
+    if (Math.floor(G.t * 3) % 2 === 0) {
+      ctx.fillStyle = '#ff5f57';
+      ctx.fillRect(-CONFIG.carW/2 - 4, -6, 6, 12);
+      ctx.fillRect(CONFIG.carW/2 - 2, -6, 6, 12);
+    }
+  } else if (d.pict === 'personroad') {
+    ctx.strokeStyle = '#f2e9d8'; ctx.fillStyle = '#f2e9d8'; ctx.lineWidth = 3.4;
+    figure(ctx, 0, 0, 44);
+  } else if (d.pict === 'child') {
+    ctx.strokeStyle = '#ffd166'; ctx.fillStyle = '#ffd166'; ctx.lineWidth = 3.6;
+    figure(ctx, 0, 0, 32);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = '800 20px ui-sans-serif,system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.max(ctx.measureText(d.hud).width + 20, 110);
+  const lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4);
+  ctx.fillStyle = 'rgba(8,10,16,.92)';
+  roundRectOn(ctx, lx - w/2, y - 66, w, 32, 7); ctx.fill();
+  ctx.fillStyle = cue.state === 'open' ? '#ff9a94' : '#9aa3b8';
+  ctx.fillText(d.hud, lx, y - 50);
+  ctx.restore();
+}
+
+function drawRoadsideSign(cue, y){
+  const d = cue.def;
+  const s = 32;
+  const hw = roadAt(cue.worldY).halfW;
+  // Signs stand on your side of the road, but must never fall off the canvas —
+  // on a two-lane stretch the verge is only a few pixels from the edge.
+  const x = Math.min(CX + hw + 34, CONFIG.W - s - 10);
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#4a4f60'; ctx.fillRect(-3, s * 0.7, 6, 44);
+  drawSignFace(ctx, d, s);
+  ctx.restore();
+
+  // Plain-language label, deliberately large — a learner reading this at speed is
+  // the whole point, so it is sized to be read, not to look tidy.
+  const limit = d.limit || (d.zone && d.zone.limit) || null;
+  ctx.save();
+  ctx.font = '800 20px ui-sans-serif,system-ui,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.max(ctx.measureText(d.hud).width + 20, 110);
+  const lx = clamp(x, w/2 + 4, CONFIG.W - w/2 - 4), ly = y + s + 34;
+  ctx.fillStyle = cue.state === 'open' ? 'rgba(8,10,16,.92)' : 'rgba(8,10,16,.7)';
+  roundRectOn(ctx, lx - w/2, ly - 16, w, 32, 7); ctx.fill();
+  ctx.strokeStyle = cue.state === 'open' ? 'rgba(255,255,255,.35)' : 'transparent';
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = cue.state === 'open' ? '#ffffff' : '#9aa3b8';
+  ctx.fillText(d.hud, lx, ly);
+
+  // and the required speed as its own badge, impossible to miss
+  if (limit !== null) {
+    const by = ly + 34;
+    ctx.fillStyle = cue.state === 'open' ? '#ffffff' : '#8d96ad';
+    roundRectOn(ctx, lx - 40, by - 20, 80, 40, 8); ctx.fill();
+    ctx.fillStyle = '#c1272d';
+    ctx.font = '900 30px ui-sans-serif,system-ui,sans-serif';
+    ctx.fillText(String(limit), lx, by + 1);
+  }
+  ctx.restore();
+}
+
+/* --- sign faces: drawn, never emoji, and shared with the guide -------- */
+function drawSignFace(c, def, s){
+  c.save(); c.lineJoin = 'round';
+  const face = def.face;
+  c.beginPath();
+  if (face === 'octagon') {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI/8 + i * Math.PI/4;
+      c[i ? 'lineTo' : 'moveTo'](Math.cos(a)*s, Math.sin(a)*s);
+    }
+    c.closePath(); c.fillStyle = '#c1272d'; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = s*0.09; c.stroke();
+  } else if (face === 'redring') {
+    c.arc(0, 0, s, 0, 7); c.fillStyle = '#fff'; c.fill();
+    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.2; c.stroke();
+  } else if (face === 'triangle') {
+    c.moveTo(0, -s*1.05); c.lineTo(s*1.02, s*0.76); c.lineTo(-s*1.02, s*0.76); c.closePath();
+    c.fillStyle = '#f5c518'; c.fill();
+    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.13; c.stroke();
+  } else if (face === 'downtri') {
+    c.moveTo(0, s*1.05); c.lineTo(s*1.02, -s*0.76); c.lineTo(-s*1.02, -s*0.76); c.closePath();
+    c.fillStyle = '#fff'; c.fill();
+    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.16; c.stroke();
+  } else if (face === 'blue') {
+    roundRectOn(c, -s, -s, s*2, s*2, s*0.18);
+    c.fillStyle = '#1b57a8'; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = s*0.09; c.stroke();
+  }
+  const ink = (face === 'octagon' || face === 'blue') ? '#fff' : '#15181f';
+  c.fillStyle = ink; c.strokeStyle = ink;
+  c.lineWidth = Math.max(1.4, s*0.09);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const p = def.pict, yOff = face === 'triangle' ? s*0.2 : 0;
+
+  if (p === 'STOP') { c.font = '800 ' + (s*0.5).toFixed(0) + 'px ui-sans-serif,sans-serif';
+                      c.fillText('STOP', 0, 0); }
+  else if (p === 'YIELD') { c.font = '800 ' + (s*0.34).toFixed(0) + 'px ui-sans-serif,sans-serif';
+                            c.fillText('GIVE', 0, -s*0.22); c.fillText('WAY', 0, s*0.12); }
+  else if (/^\d+$/.test(p)) { c.font = '800 ' + (s*0.8).toFixed(0) + 'px ui-sans-serif,sans-serif';
+                              c.fillText(p, 0, s*0.04); }
+  else if (p === 'person' || p === 'personroad') {
+    figure(c, 0, yOff, s*0.62);
+    if (p === 'person') c.fillRect(-s*0.55, yOff + s*0.46, s*1.1, s*0.07);
+  }
+  else if (p === 'children') { figure(c, -s*0.26, yOff + s*0.04, s*0.5);
+                               figure(c,  s*0.26, yOff - s*0.02, s*0.58); }
+  else if (p === 'worker') {
+    figure(c, -s*0.08, yOff - s*0.04, s*0.55);
+    c.beginPath(); c.moveTo(s*0.16, yOff + s*0.28); c.lineTo(s*0.46, yOff - s*0.3); c.stroke();
+    c.beginPath(); c.moveTo(-s*0.6, yOff + s*0.46); c.lineTo(0, yOff + s*0.2);
+    c.lineTo(s*0.6, yOff + s*0.46); c.closePath(); c.fill();
+  }
+  else if (p === 'skid') {
+    drawMiniCar(c, 0, yOff - s*0.16, s*0.36, ink);
+    c.beginPath();
+    for (let i = -1; i <= 1; i += 2) {
+      c.moveTo(i*s*0.34, yOff + s*0.22);
+      c.bezierCurveTo(i*s*0.1, yOff + s*0.34, i*s*0.58, yOff + s*0.42, i*s*0.3, yOff + s*0.56);
+    }
+    c.stroke();
+  }
+  else if (p === 'narrow') {
+    c.beginPath();
+    c.moveTo(-s*0.55, yOff + s*0.5); c.lineTo(-s*0.16, yOff - s*0.45);
+    c.moveTo(s*0.55, yOff + s*0.5);  c.lineTo(s*0.16, yOff - s*0.45); c.stroke();
+  }
+  else if (p === 'signals') {
+    c.fillRect(-s*0.2, yOff - s*0.5, s*0.4, s*0.95);
+    c.fillStyle = face === 'triangle' ? '#f5c518' : '#fff';
+    for (let i = 0; i < 3; i++) {
+      c.beginPath(); c.arc(0, yOff - s*0.32 + i*s*0.3, s*0.1, 0, 7); c.fill();
+    }
+  }
+  else if (p === 'cycle') {
+    c.lineWidth = Math.max(1.2, s*0.07);
+    c.beginPath(); c.arc(-s*0.3, yOff + s*0.22, s*0.22, 0, 7); c.stroke();
+    c.beginPath(); c.arc( s*0.3, yOff + s*0.22, s*0.22, 0, 7); c.stroke();
+    c.beginPath(); c.moveTo(-s*0.3, yOff + s*0.22); c.lineTo(0, yOff - s*0.1);
+    c.lineTo(s*0.3, yOff + s*0.22); c.moveTo(0, yOff - s*0.1); c.lineTo(s*0.1, yOff - s*0.34);
+    c.stroke();
+  }
+  else if (p === 'animal') {
+    c.beginPath();
+    c.ellipse(0, yOff + s*0.05, s*0.42, s*0.24, 0, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(s*0.3, yOff - s*0.06); c.lineTo(s*0.52, yOff - s*0.42);
+    c.lineTo(s*0.62, yOff - s*0.18); c.closePath(); c.fill();
+    c.lineWidth = Math.max(1.4, s*0.08);
+    c.beginPath();
+    c.moveTo(-s*0.24, yOff + s*0.26); c.lineTo(-s*0.28, yOff + s*0.56);
+    c.moveTo(s*0.16, yOff + s*0.26);  c.lineTo(s*0.2, yOff + s*0.56); c.stroke();
+  }
+  else if (p === 'bump') {
+    c.lineWidth = Math.max(1.6, s*0.1);
+    c.beginPath();
+    c.moveTo(-s*0.55, yOff + s*0.3);
+    c.quadraticCurveTo(-s*0.2, yOff - s*0.42, s*0.05, yOff + s*0.3);
+    c.quadraticCurveTo(s*0.3, yOff - s*0.2, s*0.55, yOff + s*0.3);
+    c.stroke();
+  }
+  else if (p === 'tunnel') {
+    c.beginPath();
+    c.moveTo(-s*0.55, s*0.5); c.lineTo(-s*0.55, -s*0.05);
+    c.arc(0, -s*0.05, s*0.55, Math.PI, 0); c.lineTo(s*0.55, s*0.5); c.closePath(); c.stroke();
+    c.beginPath(); c.moveTo(-s*0.18, s*0.5); c.lineTo(-s*0.18, s*0.05);
+    c.arc(0, s*0.05, s*0.18, Math.PI, 0); c.lineTo(s*0.18, s*0.5); c.closePath(); c.fill();
+  }
+  else if (p === 'rain') {
+    c.beginPath(); c.arc(-s*0.22, -s*0.16, s*0.26, 0, 7); c.arc(s*0.14, -s*0.2, s*0.3, 0, 7); c.fill();
+    c.fillRect(-s*0.46, -s*0.2, s*0.9, s*0.24);
+    for (let i = -1; i <= 1; i++) {
+      c.beginPath(); c.moveTo(i*s*0.32, s*0.16); c.lineTo(i*s*0.32 - s*0.1, s*0.52); c.stroke();
+    }
+  }
+  else if (p === 'horn') {
+    c.beginPath();
+    c.moveTo(-s*0.5, -s*0.18); c.lineTo(-s*0.1, -s*0.18); c.lineTo(s*0.2, -s*0.5);
+    c.lineTo(s*0.2, s*0.5); c.lineTo(-s*0.1, s*0.18); c.lineTo(-s*0.5, s*0.18);
+    c.closePath(); c.fill();
+    for (let i = 1; i <= 2; i++) {
+      c.beginPath(); c.arc(s*0.26, 0, s*(0.18 + i*0.16), -Math.PI/3, Math.PI/3); c.stroke();
+    }
+  }
+  else if (p === 'arrowL') {
+    const dir = -1;
+    c.beginPath();
+    c.moveTo(dir*s*0.55, 0); c.lineTo(dir*s*0.05, -s*0.45); c.lineTo(dir*s*0.05, -s*0.16);
+    c.lineTo(-dir*s*0.55, -s*0.16); c.lineTo(-dir*s*0.55, s*0.16); c.lineTo(dir*s*0.05, s*0.16);
+    c.lineTo(dir*s*0.05, s*0.45); c.closePath(); c.fill();
+  }
+
+  if (def.id === 'noHorn') {
+    c.strokeStyle = '#c1272d'; c.lineWidth = s*0.16;
+    c.beginPath(); c.moveTo(-s*0.62, s*0.62); c.lineTo(s*0.62, -s*0.62); c.stroke();
+  }
+  c.restore();
+}
+
+function figure(c, x, y, h){
+  c.save(); c.translate(x, y);
+  c.beginPath(); c.arc(0, -h*0.42, h*0.16, 0, 7); c.fill();
+  c.beginPath();
+  c.moveTo(0, -h*0.24); c.lineTo(0, h*0.06);
+  c.moveTo(0, h*0.06); c.lineTo(-h*0.2, h*0.46);
+  c.moveTo(0, h*0.06); c.lineTo(h*0.22, h*0.44);
+  c.moveTo(-h*0.24, -h*0.06); c.lineTo(h*0.24, -h*0.14);
+  c.stroke(); c.restore();
+}
+function drawMiniCar(c, x, y, w, fill){
+  c.save(); c.translate(x, y); c.fillStyle = fill;
+  roundRectOn(c, -w/2, -w*0.78, w, w*1.56, w*0.22); c.fill(); c.restore();
+}
+function roundRectOn(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function drawRain(a){
+  ctx.strokeStyle = `rgba(180,205,255,${0.28 * a})`; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 90; i++) {
+    const x = (i*97 + (G.t*900) % 540) % 540, y = (i*173 + (G.t*1400) % 960) % 960;
+    ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 16);
+  }
+  ctx.stroke();
+}
+
+/* --- 8. SCORING, SCREENS, GUIDE --------------------------------------- */
+function pct(){
+  return Math.round(G.points / Math.max(1, G.completed * CONFIG.pointsPerCue) * 100);
+}
+
+function finish(reason){
+  if (G.phase === 'over') return;
+  G.phase = 'over';
+  const enough = G.completed >= CONFIG.minCuesForScore;
+  const p = pct();
+  const $ = id => document.getElementById(id);
+  $('eScore').textContent = enough ? p + '%' : '—';
+  /* A crash is not a low score, it is the end of the lesson. Say so first and
+     say it loudly — the number underneath means nothing until that is clear. */
+  if (G.crashed) {
+    $('eLabel').textContent = 'YOU CRASHED';
+    $('eLabel').classList.add('crashed');
+  } else {
+    $('eLabel').textContent = enough ? 'Driving score' : 'Not enough cues to score';
+    $('eLabel').classList.remove('crashed');
+  }
+  $('eSub').textContent = `${G.points} of ${G.completed} points · `
+    + `${Math.min(G.completed, CONFIG.totalCues)} of ${CONFIG.totalCues} cues completed`
+    + (G.faults ? ` · ${G.faults} faults` : '');
+  const v = $('eVerdict');
+  if (reason) {
+    v.textContent = 'FAILED'; v.className = 'verdict fail';
+    $('eReason').textContent = reason + ' on cue ' + G.completed + '. A crash ends the lesson.';
+  } else if (G.completed < CONFIG.totalCues) {
+    v.textContent = 'FAILED'; v.className = 'verdict fail';
+    $('eReason').textContent = 'Only ' + G.completed + ' of ' + CONFIG.totalCues
+      + ' cues in the ' + (CONFIG.timeLimit / 60) + '-minute limit.';
+  } else if (CONFIG.passMark !== null && p >= CONFIG.passMark) {
+    v.textContent = 'PASSED'; v.className = 'verdict pass';
+    $('eReason').textContent = 'Completed all ' + CONFIG.totalCues + ' cues at or above '
+      + CONFIG.passMark + '%.';
+  } else {
+    v.textContent = 'COMPLETED'; v.className = 'verdict';
+    $('eReason').textContent = 'Finished all ' + CONFIG.totalCues + ' cues, but below the '
+      + CONFIG.passMark + '% pass mark. Driving is judged on avoiding incidents, so the bar '
+      + 'is deliberately high.';
+  }
+  const tb = $('eBreak'); tb.innerHTML = '';
+  for (const k of ['sign','warn','zone','hazard','action']) {
+    const b = G.byCat[k];
+    const tr = document.createElement('tr');
+    const c1 = document.createElement('td'); c1.textContent = CAT_LABEL[k];
+    const c2 = document.createElement('td');
+    c2.textContent = b.n ? `${b.p}/${b.n}  ${Math.round(b.p/b.n*100)}%` : '—';
+    tr.appendChild(c1); tr.appendChild(c2); tb.appendChild(tr);
+  }
+  /* The part that actually teaches: every cue you lost, and why. A percentage
+     tells a learner nothing they can act on. */
+  const ml = $('eLost');
+  ml.innerHTML = '';
+  if (G.lost.length) {
+    const h = document.createElement('div');
+    h.className = 'lostHead';
+    h.textContent = 'What you lost (' + G.lost.length + ')';
+    ml.appendChild(h);
+    const counts = {};
+    for (const item of G.lost) {
+      const row = document.createElement('div');
+      row.className = 'lostRow';
+      const a = document.createElement('span');
+      a.className = 'ln'; a.textContent = 'Cue ' + item.n + ' · ' + item.label;
+      const b = document.createElement('span');
+      b.className = 'lw'; b.textContent = item.why;
+      row.appendChild(a); row.appendChild(b); ml.appendChild(row);
+      counts[item.label] = (counts[item.label] || 0) + 1;
+    }
+    const worst = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+    if (worst && worst[1] > 1) {
+      const tip = document.createElement('div');
+      tip.className = 'lostTip';
+      tip.textContent = 'Work on this first: ' + worst[0] + ' cost you ' + worst[1]
+        + ' points on its own.';
+      ml.appendChild(tip);
+    }
+  } else if (G.completed) {
+    const h = document.createElement('div');
+    h.className = 'lostHead';
+    h.textContent = 'Nothing missed — every cue you reached was driven correctly.';
+    ml.appendChild(h);
+  }
+
+  /* Record the session. Display only — this stays in the browser. */
+  const finished = G.completed >= CONFIG.totalCues && !reason;
+  const rec = {
+    sid: G.sid, ts: Date.now(), npub: ACCOUNT ? ACCOUNT.npub : null,
+    name: (typeof OLY !== 'undefined' && OLY) ? OLY.name : null,
+    vehicle: VEHICLE, cues: G.completed, pct: enough ? p : 0,
+    timeLeft: finished ? Math.max(0, CONFIG.timeLimit - G.t) : 0,
+    finished, passed: finished && p >= CONFIG.passMark,
+    ended: reason || 'completed'
+  };
+  recordSession(rec);
+  renderBoard('eBoard', G.sid);
+
+  /* Gamestr publishing is fire-and-forget: the results screen is already
+     complete and must never wait on a relay. */
+  const runForNostr = {
+    sid: G.sid, points: G.points, pct: enough ? p : 0, cues: G.completed,
+    timeLeft: rec.timeLeft, finished, passed: rec.passed,
+    vehicle: VEHICLE, elapsed: G.t, ended: rec.ended,
+    /* null in normal play, so every branch below behaves exactly as it did. */
+    oly: (typeof OLY !== 'undefined' && OLY)
+      ? { sessionId: OLY.sessionId, npub: OLY.npub, name: OLY.name } : null
+  };
+  const gScore = gamestrScore(runForNostr);
+  $('eGamestrScore').textContent = gScore + ' / 1000';
+  $('eGamestrScore').title = 'The score published to the Vibecamp Olympics leaderboard';
+  try { publishRun(runForNostr); } catch (e) { /* never block the result */ }
+  try { loadLeaderboard('eGamestr'); } catch (e) {}
+
+  if (typeof OLY !== 'undefined' && OLY) {
+    $('eRank').textContent = 'Olympics run for ' + OLY.name + ' · ' + shortNpub(OLY.npub)
+      + ' · hub session ' + OLY.sessionId + ' · run ' + G.sid;
+  } else {
+    $('eRank').textContent = (ACCOUNT
+        ? 'Recorded for ' + shortNpub(ACCOUNT.npub) + ' · session ' + G.sid
+        : 'Guest run — sign in with Nostr on the start screen to be listed on the board.')
+      + '  Display only: nothing is uploaded.';
+  }
+  show('scEnd');
+}
+
+function show(id){
+  ['scStart','scPause','scEnd'].forEach(s =>
+    document.getElementById(s).classList.toggle('hidden', s !== id));
+}
+function hideAll(){ ['scStart','scPause','scEnd'].forEach(s =>
+  document.getElementById(s).classList.add('hidden')); }
+
+function restart(){
+  G = newState();
+  G.phase = 'running';
+  brakeTouch = gasTouch = false;
+  releaseGas(); releaseBrake();          // clear the latch AND its lit state
+  held.up = held.down = held.left = held.right = false;
+  extendRoad(); spawnCue(); spawnCue();
+  lastFrame = typeof performance !== 'undefined' ? performance.now() : 0;
+  hideAll(); syncButtons();
+}
+function pause(){ if (G.phase === 'running') { G.phase = 'paused';
+  releaseGas(); releaseBrake();          // never resume with a silent throttle on
+  show('scPause'); } }
+function resume(){ if (G.phase === 'paused') { G.phase = 'running';
+  lastFrame = typeof performance !== 'undefined' ? performance.now() : 0; hideAll(); } }
+
+document.getElementById('btnStart').addEventListener('click', restart);
+document.getElementById('btnAgain').addEventListener('click', restart);
+document.getElementById('btnResume').addEventListener('click', resume);
+document.getElementById('btnReset').addEventListener('click', restart);
+document.getElementById('btnPause').addEventListener('click', () => {
+  if (G.phase === 'running') pause(); else if (G.phase === 'paused') resume();
+});
+/* Backgrounding the tab should always pause. A bare `blur` should not when we
+   are framed: inside the arcade iframe focus leaves for reasons the player did
+   not cause — parent chrome, the mobile toolbar sliding in — and each one throws
+   up the Pause screen mid-run. Standalone behaviour is unchanged. */
+const FRAMED = (() => { try { return window.top !== window.self; }
+                        catch (e) { return true; } })();
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+if (!FRAMED) addEventListener('blur', () => pause());
+
+function fitStage(){
+  const scale = Math.min(innerWidth / CONFIG.W, innerHeight / CONFIG.H);
+  const w = Math.floor(CONFIG.W * scale), h = Math.floor(CONFIG.H * scale);
+  stage.style.width  = w + 'px';
+  stage.style.height = h + 'px';
+  /* Every UI size is expressed in --u. It has to track the STAGE, not the
+     viewport: inside the arcade iframe the stage is letterboxed, so a vmin
+     sized off the frame inflates the HUD while the play area shrinks and the
+     clock collides with the buttons. One unit = 1% of the stage's short edge. */
+  stage.style.setProperty('--u', (Math.min(w, h) / 100) + 'px');
+  /* A 9:16 road in a landscape frame wastes ~three quarters of the screen, and
+     below ~362px of stage height the two control rows collide. Both are the same
+     situation: a phone held sideways. Say so on the start screen; never mid-run. */
+  stage.classList.toggle('tight', h < 362);
+  const hint = document.getElementById('rotateHint');
+  if (hint) {
+    let coarse = false;
+    try { coarse = typeof matchMedia === 'function'
+                   && matchMedia('(pointer: coarse)').matches; } catch (e) {}
+    hint.classList.toggle('hidden', !(coarse && innerWidth > innerHeight));
+  }
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(CONFIG.W * dpr); cv.height = Math.round(CONFIG.H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', fitStage);
+addEventListener('orientationchange', fitStage);
+
+function buildLegend(){
+  const host = document.getElementById('legend');
+  host.innerHTML = '';
+  for (const [cat, title] of [['sign','Signs you must obey'], ['warn','Warnings'],
+                              ['zone','Zones — hold the limit throughout'],
+                              ['hazard','Hazards'], ['action','Vehicle controls']]) {
+    const h = document.createElement('div');
+    h.className = 'lgcat'; h.textContent = title; host.appendChild(h);
+    for (const def of CUE_LIBRARY.filter(d => d.cat === cat)) {
+      const row = document.createElement('div'); row.className = 'lg';
+      const c = document.createElement('canvas');
+      const S = 34, dpr = Math.min(devicePixelRatio || 1, 2);
+      c.width = S * dpr; c.height = S * dpr;
+      const cc = c.getContext('2d');
+      cc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cc.translate(S/2, S/2);
+      if (def.kind === 'hazard') {
+        cc.strokeStyle = '#f2e9d8'; cc.lineWidth = 2;
+        if (def.pict === 'pothole') { cc.fillStyle = '#0b0d12';
+          cc.beginPath(); cc.ellipse(0,0,13,8,0,0,7); cc.fill(); cc.stroke(); }
+        else if (def.pict === 'stoppedcar') { cc.fillStyle = '#8b3a3a';
+          roundRectOn(cc,-7,-11,14,22,3); cc.fill(); }
+        else if (def.pict === 'cones') { drawConeOn(cc, 0, 2); }
+        else { cc.fillStyle = def.pict === 'child' ? '#ffd166' : '#f2e9d8';
+               cc.strokeStyle = cc.fillStyle; figure(cc, 0, 0, 24); }
+      } else drawSignFace(cc, def, 15);
+      const tx = document.createElement('div'); tx.className = 'tx';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = def.label;
+      const rl = document.createElement('div'); rl.className = 'rl'; rl.textContent = def.rule;
+      tx.appendChild(nm); tx.appendChild(rl);
+      row.appendChild(c); row.appendChild(tx); host.appendChild(row);
+    }
+  }
+}
+function drawConeOn(c, x, y){
+  c.fillStyle = '#f08c2e';
+  c.beginPath(); c.moveTo(x, y-11); c.lineTo(x+8, y+7); c.lineTo(x-8, y+7); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.fillRect(x-5, y-1, 10, 3);
+}
+
+/* --- Sessions and the local board -------------------------------------- *
+ * DISPLAY ONLY. Every session is kept in this browser and shown on screen.
+ * Nothing is uploaded, nothing is signed, no server or status file is touched.
+ * An online board over Nostr (Gamestr) is a later job and is NOT built here.
+ *
+ * Ranking, best-first — the order Norman asked for:
+ *   1. finished all 50 cues without crashing   (a completed run beats any partial)
+ *   2. time left on the clock, more is better
+ *   3. percentage of cues driven correctly
+ * One row per signed-in key: your best session, not your latest.
+ * --------------------------------------------------------------------- */
+const STORE_KEY = 'roadsense.sessions.v1';
+let SESSIONS = [];
+
+function loadSessions(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    SESSIONS = raw ? JSON.parse(raw) : [];
+  } catch (e) { SESSIONS = []; }        // private mode, file:// restrictions — fine
+}
+function saveSessions(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(SESSIONS.slice(-200))); }
+  catch (e) { /* nothing to do: the board simply won't survive a reload */ }
+}
+function betterThan(a, b){
+  if (a.finished !== b.finished) return a.finished ? -1 : 1;
+  if (b.timeLeft !== a.timeLeft) return b.timeLeft - a.timeLeft;
+  return b.pct - a.pct;
+}
+function newSessionId(){
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+function recordSession(rec){
+  SESSIONS.push(rec);
+  saveSessions();
+}
+function bestPerKey(){
+  const best = new Map();
+  for (const s of SESSIONS) {
+    if (!s.npub) continue;                       // guests are not ranked
+    const cur = best.get(s.npub);
+    if (!cur || betterThan(s, cur) < 0) best.set(s.npub, s);
+  }
+  return [...best.values()].sort(betterThan);
+}
+function fmtTime(sec){
+  const t = Math.max(0, Math.round(sec));
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
+function renderBoard(hostId, highlightSid){
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  host.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'bdHead'; head.textContent = 'Local board';
+  const note = document.createElement('div');
+  note.className = 'bdNote';
+  note.textContent = 'Saved in this browser only — nothing is uploaded. Ranked by finishing, '
+    + 'then time left, then accuracy. Sign in with Nostr to be listed.';
+  host.appendChild(head); host.appendChild(note);
+  const rows = bestPerKey().slice(0, 8);
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bdNote';
+    empty.textContent = 'No recorded runs yet.';
+    host.appendChild(empty);
+    return;
+  }
+  rows.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'bdRow' + ((ACCOUNT && r.npub === ACCOUNT.npub) ? ' me' : '')
+                  + (r.sid === highlightSid ? ' me' : '');
+    const pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = (i + 1) + '.';
+    const nm = document.createElement('span'); nm.className = 'nm';
+    nm.textContent = r.name || shortNpub(r.npub);
+    if (r.name) nm.title = shortNpub(r.npub);
+    const sc = document.createElement('span'); sc.className = 'sc';
+    sc.textContent = r.pct + '%' + (r.finished ? '' : ' (dnf)');
+    const tm = document.createElement('span'); tm.className = 'tm';
+    tm.textContent = r.finished ? '+' + fmtTime(r.timeLeft) : '—';
+    row.appendChild(pos); row.appendChild(nm); row.appendChild(sc); row.appendChild(tm);
+    host.appendChild(row);
+  });
+}
+
+/* --- Nostr sign-in (NIP-07) -------------------------------------------- *
+ * Two ways in, both read-only:
+ *   1. a NIP-07 browser extension (nos2x, Alby, AKA…) exposes window.nostr,
+ *      and window.nostr.getPublicKey() returns the public key as hex.
+ *      https://github.com/nostr-protocol/nips/blob/master/07.md
+ *   2. the player pastes their npub, which we decode with bech32 below.
+ *
+ * We never ask for, receive, or store a private key — signing in here means
+ * naming yourself on the result screen, nothing more. Nothing is persisted:
+ * close the tab and the account is gone.
+ * --------------------------------------------------------------------- */
+const B32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+function bech32Polymod(values){
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) if ((top >> i) & 1) chk ^= GEN[i];
+  }
+  return chk;
+}
+function bech32HrpExpand(hrp){
+  const out = [];
+  for (const c of hrp) out.push(c.charCodeAt(0) >> 5);
+  out.push(0);
+  for (const c of hrp) out.push(c.charCodeAt(0) & 31);
+  return out;
+}
+function convertBits(data, from, to, pad){
+  let acc = 0, bits = 0;
+  const out = [], maxv = (1 << to) - 1;
+  for (const b of data) {
+    if (b < 0 || b >> from !== 0) return null;
+    acc = (acc << from) | b; bits += from;
+    while (bits >= to) { bits -= to; out.push((acc >> bits) & maxv); }
+  }
+  if (pad) { if (bits) out.push((acc << (to - bits)) & maxv); }
+  else if (bits >= from || ((acc << (to - bits)) & maxv)) return null;
+  return out;
+}
+function bech32Encode(hrp, data){
+  const values = bech32HrpExpand(hrp).concat(data);
+  const pm = bech32Polymod(values.concat([0,0,0,0,0,0])) ^ 1;
+  let ret = hrp + '1';
+  for (const d of data) ret += B32[d];
+  for (let i = 0; i < 6; i++) ret += B32[(pm >> 5 * (5 - i)) & 31];
+  return ret;
+}
+function bech32Decode(str){
+  const s = str.trim().toLowerCase();
+  const pos = s.lastIndexOf('1');
+  if (pos < 1 || pos + 7 > s.length) return null;
+  const hrp = s.slice(0, pos), data = [];
+  for (const c of s.slice(pos + 1)) {
+    const v = B32.indexOf(c);
+    if (v === -1) return null;
+    data.push(v);
+  }
+  if (bech32Polymod(bech32HrpExpand(hrp).concat(data)) !== 1) return null;
+  return { hrp, data: data.slice(0, -6) };
+}
+function hexToNpub(hex){
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
+  const bytes = [];
+  for (let i = 0; i < 64; i += 2) bytes.push(parseInt(hex.substr(i, 2), 16));
+  const five = convertBits(bytes, 8, 5, true);
+  return five ? bech32Encode('npub', five) : null;
+}
+function npubToHex(npub){
+  const d = bech32Decode(npub);
+  if (!d || d.hrp !== 'npub') return null;
+  const bytes = convertBits(d.data, 5, 8, false);
+  if (!bytes || bytes.length !== 32) return null;
+  return bytes.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function shortNpub(n){ return n.slice(0, 12) + '…' + n.slice(-6); }
+
+function setAccount(hex, npub){
+  ACCOUNT = { hex, npub };
+  document.getElementById('who').textContent = 'Signed in as ' + shortNpub(npub)
+    + ' — runs will be recorded under this key, in this browser only.';
+  renderBoard('board');
+}
+document.getElementById('btnNostr').addEventListener('click', async () => {
+  const who = document.getElementById('who');
+  if (!window.nostr || !window.nostr.getPublicKey) {
+    who.textContent = 'No Nostr extension found. Install a NIP-07 signer '
+      + '(nos2x, Alby, AKA Profiles) or paste your npub instead.';
+    return;
+  }
+  who.textContent = 'Waiting for the extension…';
+  try {
+    const hex = await window.nostr.getPublicKey();
+    const npub = hexToNpub(hex);
+    if (!npub) { who.textContent = 'The extension returned something unreadable.'; return; }
+    setAccount(hex, npub);
+  } catch (e) {
+    who.textContent = 'Sign-in was refused or cancelled.';
+  }
+});
+document.getElementById('btnNpub').addEventListener('click', () => {
+  const el = document.getElementById('npubIn');
+  const who = document.getElementById('who');
+  const npub = el.value.trim();
+  if (!npub) { who.textContent = 'Paste an npub first.'; return; }
+  const hex = npubToHex(npub);
+  if (!hex) { who.textContent = 'That is not a valid npub.'; return; }
+  setAccount(hex, npub.toLowerCase());
+});
+document.getElementById('btnNsec').addEventListener('click', () => {
+  const el = document.getElementById('nsecIn');
+  const who = document.getElementById('who');
+  const err = useNsec(el.value.trim());
+  el.value = '';                       // clear the field the moment it is used
+  if (err) who.textContent = err;
+});
+document.querySelectorAll('[data-veh]').forEach(b => {
+  b.addEventListener('click', () => {
+    VEHICLE = b.dataset.veh;
+    document.querySelectorAll('[data-veh]').forEach(o =>
+      o.classList.toggle('sel', o === b));
+  });
+});
+
+/* ======================================================================
+ * GAMESTR — publish a score as a Nostr kind 30762 event, and read the
+ * leaderboard back from the same relays.
+ *
+ * Everything here is self-contained: sha256 and BIP-340 schnorr are
+ * implemented below because the game ships as one file with no dependencies.
+ * If any of it fails, the game must still play and the local result must
+ * still show. Nothing in this section is allowed to block the results screen.
+ * ====================================================================== */
+/* Seven relays, published to in parallel; one acceptance is success.
+   damus.io and offchain.pub added 2026-08-20 after checking their NIP-11
+   documents: both strfry 1.1.0, public, several days' uptime.
+   relay.snort.social was CHECKED AND REJECTED — it runs `memlay`, an
+   in-memory relay. Scores held only in RAM can vanish before judging, which
+   is the one thing a leaderboard must not do. */
+const GAMESTR_RELAYS = [
+  "wss://nos.lol",
+  "wss://relay.primal.net",
+  "wss://relay.nostr.net",
+  "wss://nostr.mom",
+  "wss://main.relay.gamestr.io",
+  "wss://relay.damus.io",
+  "wss://offchain.pub"
+];
+const GAME_ID = 'vibecamp-jonathan';      // must match status.json exactly
+/* Bump this with every build that ships. It is the number Norman quotes when he
+   says what he is playing, so it must never lag the file. */
+const VERSION = 'v14';
+
+/* --- optional zap to the creator --------------------------------------
+ * A LUD-16 lightning address and a suggested amount. Deliberately NOT an
+ * LNURL fetch: this file makes no HTTP request to anything, and a payment
+ * path that fails in front of a judge because someone's wallet host is slow
+ * is worse than no button. The link hands off to whatever wallet the device
+ * has; the address is shown in full for anyone without one.
+ * Nothing here is required to play, to score, or to publish a run.
+ * -------------------------------------------------------------------- */
+/* Shared Olympics tagging, handed down for every game so one board can read
+   them all. Lowercase, hyphenated, and they must never drift. */
+const OLYMPICS_TAG = 'bitcoin-vibecamp';
+const SCORE_LEVEL  = 'total';   // this game reports one total, not per-round
+
+const ZAP_ADDRESS = 'welbs41@blink.sv';
+const ZAP_SATS = 21;
+const GAMESTR_KIND = 30762;
+
+/* --- bytes helpers ---------------------------------------------------- */
+function utf8Bytes(str){ return new TextEncoder().encode(str); }
+function hexToBytes2(hex){
+  const a = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < a.length; i++) a[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return a;
+}
+function bytesToHex2(b){
+  let s = '';
+  for (const x of b) s += x.toString(16).padStart(2, '0');
+  return s;
+}
+function concatBytes(...arrs){
+  let n = 0; for (const a of arrs) n += a.length;
+  const out = new Uint8Array(n); let o = 0;
+  for (const a of arrs) { out.set(a, o); o += a.length; }
+  return out;
+}
+
+/* --- SHA-256 (FIPS 180-4) --------------------------------------------- */
+const SHA_K = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(msg){
+  const ml = msg.length;
+  const withOne = ml + 1;
+  const padLen = ((withOne + 8 + 63) & ~63) - withOne - 8;
+  const buf = new Uint8Array(withOne + padLen + 8);
+  buf.set(msg); buf[ml] = 0x80;
+  const bits = BigInt(ml) * 8n;
+  for (let i = 0; i < 8; i++) buf[buf.length - 1 - i] = Number((bits >> BigInt(8 * i)) & 0xffn);
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+                             0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < buf.length; off += 64) {
+    for (let i = 0; i < 16; i++)
+      w[i] = (buf[off+i*4] << 24) | (buf[off+i*4+1] << 16) | (buf[off+i*4+2] << 8) | buf[off+i*4+3];
+    for (let i = 16; i < 64; i++) {
+      const s0 = rr(w[i-15],7) ^ rr(w[i-15],18) ^ (w[i-15] >>> 3);
+      const s1 = rr(w[i-2],17) ^ rr(w[i-2],19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+    }
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rr(e,6) ^ rr(e,11) ^ rr(e,25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA_K[i] + w[i]) | 0;
+      const S0 = rr(a,2) ^ rr(a,13) ^ rr(a,22);
+      const mj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0;
+      d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0]=(H[0]+a)|0; H[1]=(H[1]+b)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 8; i++) {
+    out[i*4] = H[i] >>> 24; out[i*4+1] = (H[i] >>> 16) & 255;
+    out[i*4+2] = (H[i] >>> 8) & 255; out[i*4+3] = H[i] & 255;
+  }
+  return out;
+}
+
+/* --- secp256k1 + BIP-340 schnorr -------------------------------------- */
+const SECP_P = 2n ** 256n - 2n ** 32n - 977n;
+const SECP_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const SECP_GX = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
+const SECP_GY = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+function mod(a, m = SECP_P){ const r = a % m; return r >= 0n ? r : r + m; }
+function modInv(a, m = SECP_P){
+  let [old_r, r] = [mod(a, m), m], [old_s, s] = [1n, 0n];
+  while (r !== 0n) { const q = old_r / r;
+    [old_r, r] = [r, old_r - q * r]; [old_s, s] = [s, old_s - q * s]; }
+  return mod(old_s, m);
+}
+function ptAdd(P, Q){
+  if (!P) return Q; if (!Q) return P;
+  const [x1,y1] = P, [x2,y2] = Q;
+  if (x1 === x2 && mod(y1 + y2) === 0n) return null;
+  const lam = (x1 === x2 && y1 === y2)
+    ? mod(3n * x1 * x1 * modInv(2n * y1))
+    : mod((y2 - y1) * modInv(mod(x2 - x1)));
+  const x3 = mod(lam * lam - x1 - x2);
+  return [x3, mod(lam * (x1 - x3) - y1)];
+}
+function ptMul(k, P){
+  let R = null, A = P, n = mod(k, SECP_N);
+  while (n > 0n) { if (n & 1n) R = ptAdd(R, A); A = ptAdd(A, A); n >>= 1n; }
+  return R;
+}
+function liftX(x){
+  if (x >= SECP_P) return null;
+  const c = mod(x * x * x + 7n);
+  const y = powMod(c, (SECP_P + 1n) / 4n, SECP_P);
+  if (mod(y * y) !== c) return null;
+  return [x, (y & 1n) === 0n ? y : SECP_P - y];
+}
+function powMod(b, e, m){
+  let r = 1n; b = mod(b, m);
+  while (e > 0n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; e >>= 1n; }
+  return r;
+}
+function bytesToBig(b){ return BigInt('0x' + (bytesToHex2(b) || '0')); }
+function bigTo32(n){ return hexToBytes2(n.toString(16).padStart(64, '0')); }
+function taggedHash(tag, msg){
+  const t = sha256(utf8Bytes(tag));
+  return sha256(concatBytes(t, t, msg));
+}
+function schnorrSign(msg32, sk32){
+  const d0 = bytesToBig(sk32);
+  if (d0 <= 0n || d0 >= SECP_N) throw new Error('bad private key');
+  const P = ptMul(d0, [SECP_GX, SECP_GY]);
+  const d = (P[1] & 1n) === 0n ? d0 : SECP_N - d0;
+  const aux = new Uint8Array(32);
+  (globalThis.crypto && crypto.getRandomValues)
+    ? crypto.getRandomValues(aux)
+    : aux.set(bigTo32(BigInt(Date.now())));
+  const t = bigTo32(d ^ bytesToBig(taggedHash('BIP0340/aux', aux)));
+  const rand = taggedHash('BIP0340/nonce', concatBytes(t, bigTo32(P[0]), msg32));
+  const k0 = mod(bytesToBig(rand), SECP_N);
+  if (k0 === 0n) throw new Error('bad nonce');
+  const R = ptMul(k0, [SECP_GX, SECP_GY]);
+  const k = (R[1] & 1n) === 0n ? k0 : SECP_N - k0;
+  const e = mod(bytesToBig(taggedHash('BIP0340/challenge',
+              concatBytes(bigTo32(R[0]), bigTo32(P[0]), msg32))), SECP_N);
+  return concatBytes(bigTo32(R[0]), bigTo32(mod(k + e * d, SECP_N)));
+}
+function schnorrVerify(msg32, pk32, sig64){
+  try {
+    const P = liftX(bytesToBig(pk32));
+    if (!P) return false;
+    const r = bytesToBig(sig64.slice(0, 32)), s = bytesToBig(sig64.slice(32, 64));
+    if (r >= SECP_P || s >= SECP_N) return false;
+    const e = mod(bytesToBig(taggedHash('BIP0340/challenge',
+                concatBytes(sig64.slice(0, 32), pk32, msg32))), SECP_N);
+    const R = ptAdd(ptMul(s, [SECP_GX, SECP_GY]), ptMul(SECP_N - e, P));
+    if (!R || (R[1] & 1n) !== 0n || R[0] !== r) return false;
+    return true;
+  } catch (e) { return false; }
+}
+function pubkeyFromSk(sk32){
+  const P = ptMul(bytesToBig(sk32), [SECP_GX, SECP_GY]);
+  return bigTo32(P[0]);
+}
+
+/* --- Nostr event plumbing --------------------------------------------- */
+function serializeEvent(ev){
+  return JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
+}
+function eventIdHex(ev){ return bytesToHex2(sha256(utf8Bytes(serializeEvent(ev)))); }
+function verifyEvent(ev){
+  if (!ev || typeof ev !== 'object') return false;
+  if (ev.kind !== GAMESTR_KIND) return false;
+  if (typeof ev.id !== 'string' || !/^[0-9a-f]{64}$/.test(ev.id)) return false;
+  if (typeof ev.pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(ev.pubkey)) return false;
+  if (typeof ev.sig !== 'string' || !/^[0-9a-f]{128}$/.test(ev.sig)) return false;
+  if (!Array.isArray(ev.tags) || typeof ev.created_at !== 'number') return false;
+  if (eventIdHex(ev) !== ev.id) return false;               // id must be the real hash
+  return schnorrVerify(hexToBytes2(ev.id), hexToBytes2(ev.pubkey), hexToBytes2(ev.sig));
+}
+function tagVal(ev, name){
+  const t = (ev.tags || []).find(x => Array.isArray(x) && x[0] === name);
+  return t ? t[1] : null;
+}
+
+/* The published Gamestr score: one clean number from 0 to 1000.
+ *
+ *   accuracy  = cues driven correctly / 50            -> 0 .. 900
+ *   time bonus = completed runs only, 45s spare earns
+ *                the lot, and it is SCALED BY ACCURACY -> 0 .. 100
+ *
+ * Scaling the bonus by accuracy is deliberate. Without it a sloppy-but-quick
+ * run could outrank a careful one — 40 cues with a full bonus would beat 45
+ * cues without. In a teaching tool, driving well has to outrank driving fast,
+ * so the clock only pays out in proportion to how well you drove.
+ *
+ * A flawless, brisk run reaches 1000. A crash or a timeout keeps the accuracy
+ * it earned and forfeits the bonus, so ending early can never beat finishing.
+ * This presents the existing result — it does not change how a cue is scored. */
+function gamestrScore(run){
+  const accuracy = Math.max(0, Math.min(1, run.points / CONFIG.totalCues));
+  const base = accuracy * 900;
+  const speed = run.finished ? Math.max(0, Math.min(1, run.timeLeft / 45)) : 0;
+  const bonus = speed * accuracy * 100;
+  return Math.max(0, Math.min(1000, Math.round(base + bonus)));
+}
+/* Build the kind-30762 score event.
+ *
+ * Two shapes, deliberately:
+ *   normal mode   d = GAME_ID:PUBKEY:RUN_ID            (revision 11, unchanged)
+ *   Olympics mode d = GAME_ID:PUBKEY:SESSION_ID:RUN_ID (the hub needs the session)
+ *
+ * RUN_ID is per-run, so replaying inside one hub session yields a new `d` each
+ * time and the hub sees every run rather than one being replaced by the next.
+ *
+ * `p` is always the key that signs. Never a claimed identity from elsewhere —
+ * the leaderboard reader rejects any event where p !== pubkey, and this is the
+ * writing half of that same rule. */
+function buildScoreEvent(pubkeyHex, run){
+  const runId = run.sid;
+  const oly = (run && run.oly) ? run.oly : null;
+  const score = gamestrScore(run);
+  /* Display name: the hub supplies one in Olympics mode. Outside it there is no
+     source, and an empty ["name",""] is worse than no tag — a board would render
+     a blank row. Omitted rather than faked. */
+  const displayName = oly ? oly.name : null;
+
+  /* `d` is NOT optional and is not in the shared spec, which only lists the
+     leaderboard tags. Kind 30762 sits in the parameterised-replaceable range
+     (30000-39999), where NIP-01 says relays key on (kind, pubkey, d) and keep
+     only the newest. With no `d` every run would silently replace the previous
+     one and a player would end a session with exactly one score on record. */
+  const tags = [
+    ['d', oly ? [GAME_ID, pubkeyHex, oly.sessionId, runId].join(':')
+              : GAME_ID + ':' + pubkeyHex + ':' + runId],
+    ['game', GAME_ID],
+    ['p', pubkeyHex],
+    ['level', SCORE_LEVEL],
+    ['score', String(score)]
+  ];
+  if (displayName) tags.push(['name', displayName]);
+  tags.push(['olympics', OLYMPICS_TAG]);
+  if (oly) {
+    tags.push(['npub', oly.npub]);
+    tags.push(['session', oly.sessionId]);
+  }
+  tags.push(['state', 'active']);
+  /* Both spellings. The shared spec is lowercase-hyphenated; earlier events from
+     this game used ['t','Vibecamp'] and this game's own board still queries it.
+     Emitting both means neither reader loses events during the changeover. */
+  tags.push(['t', OLYMPICS_TAG]);
+  tags.push(['t', 'vibecamp']);
+  tags.push(['t', SCORE_LEVEL]);
+  tags.push(['t', 'Vibecamp']);                       // legacy
+  if (oly) tags.push(['t', 'VibecampOlympics']);      // legacy
+  // optional tags, added only where they are true of this run
+  tags.push(['mode', run.vehicle === 'moto' ? 'motorcycle' : 'car']);
+  tags.push(['duration', String(Math.round(run.elapsed))]);
+  tags.push(['genre', 'driving-education']);
+  if (run.finished) tags.push(['achievements', 'completed-all-50-cues']);
+  if (run.passed) tags.push(['achievements', 'passed-90-percent']);
+  const content = `Road Sense — ${gamestrScore(run)}/1000. `
+    + `${run.points} of ${CONFIG.totalCues} driving cues correct `
+    + (run.finished ? `with ${fmtTime(run.timeLeft)} left on the clock.`
+                    : `— run ended early: ${run.ended}.`);
+  return { kind: GAMESTR_KIND, created_at: Math.floor(Date.now() / 1000),
+           content, tags, pubkey: pubkeyHex };
+}
+
+/* --- signing: NIP-07 first, in-memory nsec as fallback ----------------- */
+let NSEC_KEY = null;        // Uint8Array, memory only, never stored or sent
+function haveSigner(){ return !!(window.nostr && window.nostr.signEvent) || !!NSEC_KEY; }
+async function signGamestrEvent(ev){
+  if (NSEC_KEY) {
+    ev.pubkey = bytesToHex2(pubkeyFromSk(NSEC_KEY));
+    ev.id = eventIdHex(ev);
+    ev.sig = bytesToHex2(schnorrSign(hexToBytes2(ev.id), NSEC_KEY));
+    return ev;
+  }
+  if (window.nostr && window.nostr.signEvent) {
+    const signed = await window.nostr.signEvent(ev);
+    if (!signed || !signed.sig) throw new Error('extension returned no signature');
+    if (!signed.id) signed.id = eventIdHex(signed);
+    return signed;
+  }
+  throw new Error('no signing method available');
+}
+
+/* --- relay I/O --------------------------------------------------------- */
+function relayPublish(url, ev, timeoutMs = 7000){
+  return new Promise(resolve => {
+    let ws, done = false;
+    const finishOne = ok => { if (done) return; done = true;
+      try { ws && ws.close(); } catch (e) {}
+      resolve({ url, ok, }); };
+    const timer = setTimeout(() => finishOne(false), timeoutMs);
+    try { ws = new WebSocket(url); } catch (e) { clearTimeout(timer); return finishOne(false); }
+    ws.onopen = () => { try { ws.send(JSON.stringify(['EVENT', ev])); } catch (e) { finishOne(false); } };
+    ws.onmessage = m => {
+      try {
+        const d = JSON.parse(m.data);
+        if (d[0] === 'OK' && d[1] === ev.id) { clearTimeout(timer); finishOne(!!d[2]); }
+      } catch (e) {}
+    };
+    ws.onerror = () => { clearTimeout(timer); finishOne(false); };
+    ws.onclose = () => { clearTimeout(timer); finishOne(false); };
+  });
+}
+function relayQuery(url, filter, timeoutMs = 6000){
+  return new Promise(resolve => {
+    const events = []; let ws, done = false;
+    const sub = 'rs' + Math.random().toString(36).slice(2, 8);
+    const finishOne = status => { if (done) return; done = true;
+      try { ws && ws.close(); } catch (e) {}
+      resolve({ url, status, events }); };
+    const timer = setTimeout(() => finishOne(events.length ? 'ok' : 'timeout'), timeoutMs);
+    try { ws = new WebSocket(url); } catch (e) { clearTimeout(timer); return finishOne('error'); }
+    ws.onopen = () => { try { ws.send(JSON.stringify(['REQ', sub, filter])); } catch (e) { finishOne('error'); } };
+    ws.onmessage = m => {
+      try {
+        const d = JSON.parse(m.data);
+        if (d[0] === 'EVENT' && d[1] === sub) events.push(d[2]);
+        else if (d[0] === 'EOSE' && d[1] === sub) { clearTimeout(timer); finishOne('ok'); }
+      } catch (e) {}
+    };
+    ws.onerror = () => { clearTimeout(timer); finishOne('error'); };
+    ws.onclose = () => { clearTimeout(timer); finishOne(events.length ? 'ok' : 'closed'); };
+  });
+}
+
+/* --- leaderboard assembly ---------------------------------------------- *
+ * Rejects anything that isn't a valid, signed, numeric score for this game,
+ * collapses duplicates from multiple relays, keeps the newest event per `d`
+ * identifier, then the BEST run per player. Never throws.
+ * --------------------------------------------------------------------- */
+function buildLeaderboard(rawEvents){
+  const stats = { seen: 0, badSig: 0, otherGame: 0, badScore: 0, dupes: 0, spoofed: 0 };
+  const byD = new Map();
+  const seenIds = new Set();
+  for (const ev of rawEvents) {
+    stats.seen++;
+    if (!ev || seenIds.has(ev.id)) { stats.dupes++; continue; }
+    if (tagVal(ev, 'game') !== GAME_ID) { stats.otherGame++; continue; }
+    const scoreStr = tagVal(ev, 'score');
+    const score = Number(scoreStr);
+    if (scoreStr === null || scoreStr === '' || !Number.isFinite(score)) { stats.badScore++; continue; }
+    if (!verifyEvent(ev)) { stats.badSig++; continue; }
+    // A signed event may only credit the key that signed it. Without this, anyone
+    // could sign an event carrying someone else's ["p", ...] and post a score
+    // under their name.
+    const claimed = tagVal(ev, 'p');
+    if (claimed && claimed !== ev.pubkey) { stats.spoofed++; continue; }
+    seenIds.add(ev.id);
+    const d = tagVal(ev, 'd') || ev.id;
+    const prev = byD.get(d);
+    if (!prev || ev.created_at > prev.created_at) byD.set(d, ev);   // newest wins per d
+    else stats.dupes++;
+  }
+  const best = new Map();
+  for (const ev of byD.values()) {
+    const pk = ev.pubkey;              // always the signer, never a claimed tag
+    const score = Number(tagVal(ev, 'score'));
+    /* Olympics events carry a ["name", ...] tag. Normal signed-in runs do not,
+       so those still show a short npub. A kind-0 profile lookup would cover
+       everyone and can drop in here later without touching anything else. */
+    const row = { pubkey: pk, score, created_at: ev.created_at, id: ev.id,
+                  name: tagVal(ev, 'name'),
+                  level: tagVal(ev, 'level'), content: ev.content };
+    const cur = best.get(pk);
+    const better = !cur || (STATUS.higherIsBetter ? score > cur.score : score < cur.score);
+    if (better) best.set(pk, row);                                  // BEST per player, not latest
+  }
+  const rows = [...best.values()].sort((a, b) =>
+    STATUS.higherIsBetter ? b.score - a.score : a.score - b.score);
+  return { rows, stats };
+}
+
+/* status.json is the single source of truth for how the score is read. It is
+   duplicated here so the game still works if the file can't be fetched. */
+const STATUS = {
+  gameId: GAME_ID,
+  durationSec: 240,
+  scoreMeaning: 'A single number from 0 to 1000 for one 4-minute run. Up to 900 for the '
+    + 'share of the 50 driving cues handled correctly, plus up to 100 for finishing with '
+    + 'time to spare (45 seconds earns the full bonus). A crash or running out of time '
+    + 'keeps the accuracy earned so far and forfeits the bonus, so ending early can never '
+    + 'beat finishing.',
+  higherIsBetter: true,
+  scoreUnit: 'points'
+};
+
+/* --- publishing, wired into the end of a run --------------------------- */
+let lastPublishRun = null;
+let LAST_SIGNED_EVENT = null;   // exposed for the headless test harness only
+function setPubStatus(html, cls){
+  const el = document.getElementById('ePub');
+  if (!el) return;
+  el.className = 'pub ' + (cls || '');
+  el.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = html;
+  el.appendChild(span);
+  if (cls === 'fail') {
+    const b = document.createElement('button');
+    b.className = 'opt'; b.textContent = 'Retry';
+    b.addEventListener('click', () => publishRun(lastPublishRun));
+    el.appendChild(b);
+  }
+}
+async function publishRun(run){
+  if (!run) return;
+  lastPublishRun = run;
+  if (!haveSigner()) {
+    setPubStatus('Gamestr: not signed in — score kept locally only.', 'idle');
+    return;
+  }
+  if (typeof WebSocket === 'undefined') {
+    setPubStatus('Gamestr: no WebSocket support in this browser.', 'fail');
+    return;
+  }
+  setPubStatus('Gamestr: sending score…', 'busy');
+  let signed;
+  try {
+    const pk = NSEC_KEY ? bytesToHex2(pubkeyFromSk(NSEC_KEY))
+                        : (ACCOUNT ? ACCOUNT.hex : await window.nostr.getPublicKey());
+    signed = await signGamestrEvent(buildScoreEvent(pk, run));
+    if (eventIdHex(signed) !== signed.id) throw new Error('event id mismatch after signing');
+    if (!schnorrVerify(hexToBytes2(signed.id), hexToBytes2(signed.pubkey), hexToBytes2(signed.sig)))
+      throw new Error('signature failed local verification');
+    if (tagVal(signed, 'p') !== signed.pubkey)
+      throw new Error('p tag does not match the signing key');
+  } catch (e) {
+    setPubStatus('Gamestr: could not sign — ' + e.message, 'fail');
+    return;
+  }
+  LAST_SIGNED_EVENT = signed;
+
+  /* Merge into the hub session the moment the event is signed — not after the
+     relays answer. Signing is when the score becomes real and attributable;
+     the player's Olympics passport should not hinge on relay luck. */
+  if (run.oly) {
+    const merged = olympicsMergeResult(gamestrScore(run), signed.id);
+    if (!merged.ok && merged.reason === 'write-failed')
+      setPubStatus('Gamestr: score signed, but the Olympics session could not be updated.', 'fail');
+  }
+
+  const results = await Promise.all(GAMESTR_RELAYS.map(u => relayPublish(u, signed)));
+  const okCount = results.filter(r => r.ok).length;
+  if (okCount > 0) {
+    setPubStatus(`Gamestr: published to ${okCount} of ${GAMESTR_RELAYS.length} relays · `
+      + `event ${signed.id.slice(0, 12)}…`, 'ok');
+  } else {
+    setPubStatus('Gamestr: no relay accepted the score. Your local result still stands.', 'fail');
+  }
+  return { signed, okCount, results };
+}
+
+/* --- leaderboard UI ---------------------------------------------------- */
+let lbBusy = false;
+async function loadLeaderboard(hostId){
+  const host = document.getElementById(hostId);
+  if (!host || lbBusy) return;
+  lbBusy = true;
+  host.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'bdHead'; head.textContent = 'Gamestr leaderboard';
+  const note = document.createElement('div');
+  note.className = 'bdNote'; note.textContent = 'Loading from ' + GAMESTR_RELAYS.length + ' relays…';
+  host.appendChild(head); host.appendChild(note);
+  if (typeof WebSocket === 'undefined') {
+    note.textContent = 'This browser has no WebSocket support — leaderboard unavailable.';
+    lbBusy = false; return;
+  }
+  /* Accept every spelling in circulation, or the changeover hides scores that
+     were published moments apart under different conventions. */
+  const filter = { kinds: [GAMESTR_KIND],
+                   '#t': [OLYMPICS_TAG, 'vibecamp', 'Vibecamp'], limit: 500 };
+  let results = [];
+  try {
+    results = await Promise.all(GAMESTR_RELAYS.map(u => relayQuery(u, filter)));
+  } catch (e) { results = []; }
+  const all = [];
+  for (const r of results) for (const ev of r.events) all.push(ev);
+  const { rows, stats } = buildLeaderboard(all);
+  host.innerHTML = '';
+  host.appendChild(head);
+  const relayLine = document.createElement('div');
+  relayLine.className = 'bdNote';
+  relayLine.textContent = results.map(r =>
+    r.url.replace('wss://', '') + ': ' + r.status + ' (' + r.events.length + ')').join(' · ');
+  host.appendChild(relayLine);
+  const statLine = document.createElement('div');
+  statLine.className = 'bdNote';
+  statLine.textContent = `${stats.seen} events seen · ${rows.length} players · `
+    + `rejected: ${stats.badSig} bad signature, ${stats.otherGame} other games, `
+    + `${stats.badScore} non-numeric, ${stats.spoofed} mismatched p-tag, `
+    + `${stats.dupes} duplicates`;
+  host.appendChild(statLine);
+
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bdNote';
+    empty.textContent = results.every(r => r.status !== 'ok')
+      ? 'No relay answered in time.' : 'No scores published for this game yet.';
+    host.appendChild(empty);
+  } else {
+    rows.slice(0, 15).forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'bdRow' + (ACCOUNT && r.pubkey === ACCOUNT.hex ? ' me' : '');
+      const pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = (i+1) + '.';
+      const nm = document.createElement('span'); nm.className = 'nm';
+      const npub = hexToNpub(r.pubkey);
+      const fallback = npub ? shortNpub(npub) : r.pubkey.slice(0, 12) + '…';
+      nm.textContent = r.name || fallback;
+      if (r.name) nm.title = fallback;         // the key is still one hover away
+      const sc = document.createElement('span'); sc.className = 'sc';
+      sc.textContent = r.score + ' ' + STATUS.scoreUnit;
+      const tm = document.createElement('span'); tm.className = 'tm';
+      tm.textContent = new Date(r.created_at * 1000).toISOString().slice(0, 10);
+      row.appendChild(pos); row.appendChild(nm); row.appendChild(sc);
+      if (r.level) { const lv = document.createElement('span');
+        lv.className = 'tm'; lv.textContent = r.level; row.appendChild(lv); }
+      row.appendChild(tm);
+      host.appendChild(row);
+    });
+  }
+  const retry = document.createElement('button');
+  retry.className = 'opt'; retry.textContent = 'Refresh leaderboard';
+  retry.addEventListener('click', () => loadLeaderboard(hostId));
+  host.appendChild(retry);
+  lbBusy = false;
+}
+
+/* --- nsec fallback: in memory only, never stored, never transmitted ----- */
+function useNsec(nsec){
+  const d = bech32Decode(nsec);
+  if (!d || d.hrp !== 'nsec') return 'That is not a valid nsec.';
+  const bytes = convertBits(d.data, 5, 8, false);
+  if (!bytes || bytes.length !== 32) return 'That nsec is malformed.';
+  NSEC_KEY = new Uint8Array(bytes);
+  const pkHex = bytesToHex2(pubkeyFromSk(NSEC_KEY));
+  setAccount(pkHex, hexToNpub(pkHex));
+  return null;
+}
+
+/* ======================================================================
+ * VIBECAMP OLYMPICS — integration with the hub at bitcoinvibe.camp/x/
+ *
+ * The hub launches this game with five query parameters. This game is hosted
+ * on bitcoinvibe.camp, so those parameters are PUBLIC and FORGEABLE — anyone
+ * can type them into the address bar. They are treated as a claim, never as
+ * proof.
+ *
+ * The proof is same-origin localStorage, which a crafted link cannot set:
+ * the browser must already hold an Olympics session whose id and npub match
+ * the link, and whose temporary nsec actually derives to the stored pubkey.
+ * That last check is the real one — it proves the browser holds the private
+ * half of the identity it is claiming.
+ *
+ * Failing any check is never fatal. The game drops to normal mode and plays
+ * exactly as it always has. See spec-olympics.md.
+ *
+ * The nsec is read into memory and nothing else: never a URL, never a DOM
+ * node, never a log line, never a tag, never event content.
+ * ====================================================================== */
+const OLY_STORE_KEY = 'vibecamp_olympics_session_v1';
+let OLY = null;      // null in normal play — every Olympics branch tests this
+
+/* The production session shape, fixed 2026-08-20 so that every game in the
+ * hackathon reads and writes the same object:
+ *
+ *   { version, sessionId, name, nsec, npub, pubkey, createdAt, updatedAt,
+ *     completed: { <playUrl>: { completedAt, eventId, gameId } },
+ *     scores:    { <playUrl>: <number> },
+ *     votes, skippedVotes, pendingVotes, profile, profileEventId,
+ *     pendingProfile }
+ *
+ * This game READS  version-agnostic: sessionId, npub, pubkey, nsec.
+ * This game WRITES: completed[playUrl], scores[playUrl], updatedAt. Nothing else.
+ * Identity, votes, skippedVotes, pendingVotes, profile and every profile field
+ * are carried through untouched and are never read into this game's state. */
+function olyStr(v){ return (typeof v === 'string' && v.trim() !== '') ? v.trim() : null; }
+/* Accepts a bech32 nsec or a bare 64-char hex key. Returns bytes or null. */
+function olyKeyBytes(secret){
+  if (typeof secret !== 'string' || !secret) return null;
+  const s = secret.trim();
+  if (/^[0-9a-f]{64}$/i.test(s)) return hexToBytes2(s.toLowerCase());
+  const d = bech32Decode(s);
+  if (!d || d.hrp !== 'nsec') return null;
+  const bytes = convertBits(d.data, 5, 8, false);
+  if (!bytes || bytes.length !== 32) return null;
+  return new Uint8Array(bytes);
+}
+
+/* Pure so the harness can drive it: no globals, no DOM, no storage. */
+function olympicsValidate(search, store, baseHref){
+  let q;
+  try { q = new URLSearchParams(search || ''); } catch (e) { return { ok:false, reason:'off' }; }
+  const get = k => { const v = q.get(k);
+    return (typeof v === 'string' && v.trim() !== '') ? v.trim() : null; };
+
+  const on        = get('olympics');
+  const sessionId = get('olympicsSession');
+  const npubParam = get('olympicsNpub');
+  const nameParam = get('olympicsName');
+  const returnRaw = get('returnTo');
+
+  // All five, or this is an ordinary visit. Silent — no banner, no error.
+  if (on !== '1' || !sessionId || !npubParam || !nameParam || !returnRaw)
+    return { ok:false, reason:'off' };
+
+  if (!store || typeof store !== 'object' || Array.isArray(store))
+    return { ok:false, reason:'No Olympics session is stored in this browser.' };
+
+  const sSession = olyStr(store.sessionId);
+  if (!sSession || sSession !== sessionId)
+    return { ok:false, reason:'That Olympics session id is not the one in this browser.' };
+
+  const sNpub = olyStr(store.npub);
+  if (!sNpub || sNpub.toLowerCase() !== npubParam.toLowerCase())
+    return { ok:false, reason:'That npub is not the one in this browser’s Olympics session.' };
+
+  const sPub = olyStr(store.pubkey);
+  if (!sPub || !/^[0-9a-f]{64}$/i.test(sPub))
+    return { ok:false, reason:'The Olympics session has no usable player pubkey.' };
+
+  const sk = olyKeyBytes(olyStr(store.nsec));
+  if (!sk) return { ok:false, reason:'The Olympics session has no usable signing key.' };
+
+  let derived;
+  try { derived = bytesToHex2(pubkeyFromSk(sk)); }
+  catch (e) { return { ok:false, reason:'The Olympics signing key is not a valid key.' }; }
+
+  if (derived !== sPub.toLowerCase())
+    return { ok:false, reason:'The Olympics signing key does not derive to the stored player.' };
+  if (derived !== String(npubToHex(npubParam) || '').toLowerCase())
+    return { ok:false, reason:'The Olympics signing key does not match the npub in the link.' };
+
+  // returnTo is public input: same-origin only, or it is an open redirect.
+  let returnTo;
+  try {
+    const u = new URL(decodeURIComponent(returnRaw), baseHref);
+    if (!/^https?:$/.test(u.protocol) || u.origin !== new URL(baseHref).origin)
+      return { ok:false, reason:'The Olympics return link points off-site and was ignored.' };
+    returnTo = u.href;
+  } catch (e) { return { ok:false, reason:'The Olympics return link is unreadable.' }; }
+
+  return { ok:true, oly: {
+    sessionId, npub: npubParam.toLowerCase(), name: nameParam,
+    pubkey: derived, returnTo, sk        // sk is stripped off OLY by initOlympics
+  } };
+}
+
+/* The key the hub files this game under. Derived from where the file actually
+   sits, so it can never drift from status.json or the manifest.
+   Live: https://bitcoinvibe.camp/x/hackers/jonathan/index.html */
+function olympicsCanonicalPlayUrl(){
+  try { return location.origin + location.pathname; } catch (e) { return null; }
+}
+
+/* Additive merge. Exactly three writes:
+ *
+ *   completed[playUrl] = { completedAt, eventId, gameId }
+ *   scores[playUrl]    = <number>
+ *   updatedAt          = <ISO timestamp>
+ *
+ * The session is re-read from storage immediately before writing rather than
+ * held from boot, so a vote or profile change the hub made while this run was
+ * in progress is not clobbered. The object and the two maps are shallow-copied;
+ * identity, votes, skippedVotes, pendingVotes, profile, profileEventId,
+ * pendingProfile, version and createdAt are carried through by reference and
+ * never touched. The nsec is never rewritten — it rides along in the copy. */
+function olympicsMergeResult(score, eventId, storage){
+  const st = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!st) return { ok:false, reason:'no-storage' };
+  const url = olympicsCanonicalPlayUrl();
+  if (!url) return { ok:false, reason:'no-url' };
+  let store = null;
+  try { store = JSON.parse(st.getItem(OLY_STORE_KEY) || 'null'); } catch (e) { store = null; }
+  if (!store || typeof store !== 'object' || Array.isArray(store))
+    return { ok:false, reason:'no-session' };
+
+  const isMap = v => v && typeof v === 'object' && !Array.isArray(v);
+  const now = new Date().toISOString();
+  // "64-char Gamestr event id or null" — never a half-formed string.
+  const id = (typeof eventId === 'string' && /^[0-9a-f]{64}$/.test(eventId)) ? eventId : null;
+
+  const next = Object.assign({}, store);
+  next.completed = Object.assign({}, isMap(store.completed) ? store.completed : {});
+  next.scores    = Object.assign({}, isMap(store.scores)    ? store.scores    : {});
+  next.completed[url] = { completedAt: now, eventId: id, gameId: GAME_ID };
+  next.scores[url]    = score;
+  next.updatedAt      = now;
+
+  try { st.setItem(OLY_STORE_KEY, JSON.stringify(next)); }
+  catch (e) { return { ok:false, reason:'write-failed' }; }
+  return { ok:true, url, score, eventId: id, updatedAt: now };
+}
+
+function olympicsGoBack(){
+  if (!OLY || !OLY.returnTo) return false;
+  try { location.href = OLY.returnTo; return true; } catch (e) { return false; }
+}
+
+function initOlympics(){
+  const banner = document.getElementById('olyBanner');
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(OLY_STORE_KEY) || 'null'); } catch (e) { raw = null; }
+  const res = olympicsValidate(
+    (typeof location !== 'undefined' && location.search) || '',
+    raw,
+    (typeof location !== 'undefined' && location.href) || 'https://bitcoinvibe.camp/');
+  if (!res.ok) {
+    OLY = null;
+    if (res.reason !== 'off' && banner) {
+      banner.className = 'bad';
+      banner.textContent = res.reason
+        + ' Playing in normal mode — your run still counts on the local board.';
+    }
+    return null;
+  }
+
+  NSEC_KEY = res.oly.sk;      // memory only, for this tab, for this run
+  delete res.oly.sk;          // and never carried on OLY, which other code reads
+  OLY = res.oly;
+  setAccount(OLY.pubkey, OLY.npub);
+
+  // Identity already settled by the hub — the sign-in and nsec rows are noise now.
+  const btnN = document.getElementById('btnNostr');
+  if (btnN && btnN.parentElement) btnN.parentElement.classList.add('hidden');
+  const nsecRow = document.getElementById('nsecRow');
+  if (nsecRow) nsecRow.classList.add('hidden');
+  const who = document.getElementById('who');
+  if (who) who.textContent = 'Olympics — signed in as ' + OLY.name
+    + ' (' + shortNpub(OLY.npub) + ').';
+
+  if (banner) {
+    banner.className = '';
+    banner.textContent = '';
+    const b = document.createElement('b');
+    b.textContent = 'Vibecamp Olympics';
+    banner.appendChild(b);
+    // textContent, not innerHTML: olympicsName is public input.
+    banner.appendChild(document.createTextNode(' — playing as ' + OLY.name
+      + '. Finish the run and your score is signed and sent back to the hub.'));
+  }
+
+  const ex = document.getElementById('btnExitOly');
+  if (ex) { ex.classList.remove('hidden'); ex.addEventListener('click', olympicsGoBack); }
+  const rt = document.getElementById('btnReturnOly');
+  if (rt) { rt.classList.remove('hidden'); rt.addEventListener('click', olympicsGoBack); }
+
+  return OLY;
+}
+
+/* --- optional zap wiring ----------------------------------------------- */
+function initZap(){
+  const box = document.getElementById('eZap');
+  if (!box) return;
+  // No address configured means no button. Never ask for money we cannot receive.
+  if (!ZAP_ADDRESS || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ZAP_ADDRESS)) {
+    box.classList.add('hidden');
+    return;
+  }
+  const addr = document.getElementById('zapAddr');
+  if (addr) addr.textContent = ZAP_ADDRESS;
+  const link = document.getElementById('btnZap');
+  if (link) {
+    link.setAttribute('href', 'lightning:' + ZAP_ADDRESS);
+    link.textContent = '⚡ Zap ' + ZAP_SATS + ' sats';
+  }
+  const note = document.getElementById('zapNote');
+  if (note) note.textContent = 'Opens your lightning wallet. No wallet? Copy the address. '
+    + 'Your score, your run and the leaderboard are exactly the same either way.';
+  const copy = document.getElementById('btnZapCopy');
+  if (copy) copy.addEventListener('click', async () => {
+    let done = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(ZAP_ADDRESS);
+        done = true;
+      }
+    } catch (e) { /* denied in some iframes — fall through */ }
+    if (note) note.textContent = done
+      ? 'Copied ' + ZAP_ADDRESS + ' — thank you.'
+      : 'Copy blocked here. The address is ' + ZAP_ADDRESS + ' — select it by hand.';
+  });
+}
+
+/* --- boot -------------------------------------------------------------- */
+loadSessions();
+G = newState();
+fitStage();
+buildLegend();
+renderBoard('board');
+{ const vt = document.getElementById('verTag'); if (vt) vt.textContent = VERSION; }
+initZap();
+try { initOlympics(); } catch (e) { OLY = null; }   // never block the game
+
+/* On a phone, five relay sockets before the guest has read anything is
+   contention they did not ask for, and the board is behind a fold anyway.
+   Load it when they open it. Desktop behaviour is unchanged. */
+const TOUCH_FIRST = (() => {
+  try { return (typeof matchMedia === 'function'
+                && matchMedia('(pointer: coarse)').matches) || innerWidth < 700; }
+  catch (e) { return innerWidth < 700; }
+})();
+if (TOUCH_FIRST) {
+  const d = document.getElementById('dBoard');
+  if (d && d.addEventListener) {
+    let loaded = false;
+    d.addEventListener('toggle', () => {
+      if (loaded || !d.open) return;
+      loaded = true;
+      try { loadLeaderboard('sGamestr'); } catch (e) {}
+    });
+  }
+  /* No mobile browser ships a NIP-07 signer, so the only sign-in a phone can
+     offer is pasting a private key — which the panel's own warning says not to
+     do. Guests never needed it: nothing gates Start on being signed in. */
+  if (!(typeof window !== 'undefined' && window.nostr && window.nostr.signEvent)) {
+    const nr = document.getElementById('nsecRow');
+    if (nr) nr.classList.add('hidden');
+  }
+} else {
+  try { loadLeaderboard('sGamestr'); } catch (e) {}
+}
+show('scStart');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
