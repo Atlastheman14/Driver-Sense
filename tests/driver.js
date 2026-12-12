@@ -52,7 +52,7 @@ function inPage(){
   /* An empty road: no cues, no traffic, unless the test adds them. */
   window.emptyRoad = (speed = 80) => {
     restart();
-    G.cues = []; G.bends = []; G.traffic = []; G.cueIndex = CONFIG.totalCues; G.completed = 12;
+    G.cues = []; G.bends = []; G.traffic = []; G.cueIndex = CONFIG.totalCues; G.completed = G.judged = 12;
     G.nextCueY = 1e9; G.nextTrafficY = G.nextOncomingY = 1e9; G.overtake.rollAt = 1e9;
     G.walkers = []; G.nextWalkerY = 1e9; G.sideRoads = []; G.nextSide = { R: 1e9, L: 1e9 };
     G.lessons = []; G.ghost = null; G.recklessAt = 99;

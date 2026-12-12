@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Km Cero — Verificar código</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#F4EFE6;color:#24211D;font:17px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  main{max-width:420px;margin:0 auto;padding:28px 20px}
+  h1{font-size:26px;margin:0 0 4px} p{margin:0 0 20px;color:#3E3931}
+  form{background:#FBF8F2;border:1px solid #DDD3C2;border-radius:14px;padding:18px;display:grid;gap:14px}
+  label{display:grid;gap:5px;font-weight:600}
+  input{font:inherit;font-size:19px;padding:10px 12px;border:1px solid #BFB29A;border-radius:9px;background:#F4EFE6;color:inherit;width:100%;min-height:48px}
+  button{font:inherit;font-weight:700;min-height:52px;border:0;border-radius:10px;background:#2E6A4C;color:#FBF8F2;cursor:pointer}
+  #out{margin-top:18px;padding:16px;border-radius:14px;border:2px solid;display:none}
+  #out b{display:block;font-size:26px;line-height:1.2}
+  #out.valid{display:block;border-color:#2E6A4C;color:#2E6A4C} #out.invalid{display:block;border-color:#B23A2B;color:#B23A2B}
+  #out.expired{display:block;border-color:#9A7112;color:#9A7112}
+</style>
+</head>
+<body>
+<main>
+  <h1>Verificar código</h1>
+  <p>Copia los datos de la captura que envió el estudiante.</p>
+  <form id="form">
+    <label>Puntaje (%)<input id="score" inputmode="numeric" autocomplete="off" required></label>
+    <label>Fecha (año-mes-día)<input id="date" inputmode="numeric" autocomplete="off" placeholder="2026-12-11" maxlength="10" required></label>
+    <label>Partida<input id="run" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" required></label>
+    <label>Código<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KC-" maxlength="10" required></label>
+    <button>Verificar</button>
+  </form>
+  <div id="out" role="status"><b id="word"></b><span id="why"></span></div>
+</main>
+<script>
+"use strict";
+/* ref-code:start */
+const SECRET = '81H0WYHVZVEH4FVJFPK28QJ4';
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';            // no I, L, O or U
+async function refCode(score, date, run){
+  const text = new TextEncoder().encode([score, date, run, SECRET].join('|'));
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', text));
+  const bits = h[0] << 12 | h[1] << 4 | h[2] >> 4;                // the first 20 bits: 4 letters of 5
+  return 'KC-' + [15, 10, 5, 0].map(n => CROCKFORD[bits >> n & 31]).join('');
+}
+function honduranDate(when = new Date()){                          // YYYY-MM-DD, whatever the phone's zone
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Tegucigalpa' }).format(when);
+}
+/* ref-code:end */
+const MAX_DAYS = 30;                                               // [DEFAULT]
+const MIN_SCORE = 90;
+/* People read and type these by hand: ignore case and spaces, and take O for 0, I and L for 1. */
+const clean = t => String(t).toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+async function verify(score, date, run, code, today = honduranDate()){
+  score = Number(String(score).replace('%', '').trim());
+  if (!Number.isInteger(score) || score < MIN_SCORE || score > 100)
+    return ['invalid', 'El descuento es para puntajes de ' + MIN_SCORE + ' a 100.'];
+  date = date.trim().replace(/[/. ]/g, '-');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || date > today) return ['invalid', 'Revisa la fecha.'];
+  const want = clean(await refCode(score, date, clean(run))), typed = clean(code);      // with or without the KC-
+  if (typed !== want && 'KC' + typed !== want)
+    return ['invalid', 'El código no corresponde a ese puntaje, fecha y partida.'];
+  const days = Math.round((Date.parse(today) - Date.parse(date)) / 864e5);
+  if (days > MAX_DAYS) return ['expired', 'Es auténtico, pero tiene ' + days + ' días. El límite es ' + MAX_DAYS + '.'];
+  return ['valid', 'Le corresponde el 10% de descuento.'];
+}
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = id => document.getElementById(id).value;
+  let kind, why;
+  try { [kind, why] = await verify(v('score'), v('date'), v('run'), v('code')); }
+  catch (err) { kind = 'invalid'; why = 'Esta página solo funciona en https o abierta desde tu computadora.'; }
+  document.getElementById('out').className = kind;
+  document.getElementById('word').textContent = { valid: 'Válido', invalid: 'No válido', expired: 'Vencido' }[kind];
+  document.getElementById('why').textContent = why;
+});
+</script>
+</body>
+</html>

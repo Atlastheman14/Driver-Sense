@@ -16,8 +16,8 @@ async function main(){
   const run = (fn, arg) => page.evaluate(fn, arg);
 
   console.log('\nSettings');
-  check('360 s, pass at 80, discount at 90',
-    await run(() => [CONFIG.timeLimit, CONFIG.passMark, CONFIG.discountMark]), [360, 80, 90]);
+  check('420 s, pass at 80, discount at 90',
+    await run(() => [CONFIG.timeLimit, CONFIG.passMark, CONFIG.discountMark]), [420, 80, 90]);
 
   console.log('\nThe cross-section and the bends, over 50,000 px of generated road');
   const road = await run(() => {
@@ -161,7 +161,7 @@ async function main(){
   check('never more than one moving vehicle', runs.most, 1);
   check('every kind of traffic appears', Object.keys(runs.kinds).sort(), ['ahead', 'oncoming', 'overtaker', 'reckless']);
   check('every run finishes all 50 cues, with no contact', runs.ends, { finished: 20 });
-  check('in under 360 s', runs.time < 360);
+  check('in under 420 s', runs.time < 420);
   check('a careful driver gets no scored fault', runs.faults, 0);
   check('and can pass', runs.worstPct >= 80);
   check('no oncoming car in the first 3 cues', runs.early, 0);
@@ -294,15 +294,15 @@ async function main(){
 
   console.log('\nFaults cost a point');
   check('50 of 50 cues with 3 faults is 94%', await run(() => {
-    emptyRoad(); G.completed = G.points = 50; const clean = pct();
+    emptyRoad(); G.judged = G.points = 50; const clean = pct();
     G.scoredFaults = [{ id: 'F1' }, { id: 'F1' }, { id: 'F3' }]; return [clean, pct()]; }), [100, 94]);
   check('going onto the pedestrian lane takes one off the score at once', await run(() => {
-    emptyRoad(40); G.completed = G.points = 20; const before = pct(); changeLane(-1); simulate(() => hold(40), { seconds: 0.5 });
+    emptyRoad(40); G.judged = G.points = 20; const before = pct(); changeLane(-1); simulate(() => hold(40), { seconds: 0.5 });
     return [before, pct()]; }), [100, 95]);
   check('the score never goes below 0', await run(() => {
-    emptyRoad(); G.completed = 12; G.points = 1; G.scoredFaults = [{}, {}, {}]; return pct(); }), 0);
+    emptyRoad(); G.judged = 12; G.points = 1; G.scoredFaults = [{}, {}, {}]; return pct(); }), 0);
   check('the end screen lists each fault with its tip', await run(() => {
-    emptyRoad(40); G.completed = G.points = 20; changeLane(-1); simulate(() => hold(40), { seconds: 6 }); finish('Test');
+    emptyRoad(40); G.judged = G.points = 20; changeLane(-1); simulate(() => hold(40), { seconds: 6 }); finish('Test');
     return document.getElementById('eLost').textContent.includes('−2' + FAULT_TIP.F1); }), true);
 
   console.log('\nPedestrian lane (F1)');
@@ -371,7 +371,7 @@ async function main(){
   check('stopped in the road', await ending(() => { emptyRoad(0); simulate(null, { seconds: 20 }); }), want);
   check('wrong way', await ending(() => { emptyRoad(60); G.player.slot = 2; simulate(() => hold(60), { seconds: 5 }); }), want);
   check('off the road', await ending(() => { emptyRoad(40); G.player.slot = 2; for (let i = 0; i < 3; i++) changeLane(1); }), want);
-  check('out of time', await ending(() => { emptyRoad(60); G.t = 299; simulate(() => hold(60), { seconds: 3 }); }), want);
+  check('out of time', await ending(() => { emptyRoad(60); G.t = CONFIG.timeLimit - 1; simulate(() => hold(60), { seconds: 3 }); }), want);
 
   check('no script errors', page.problems, []);
   await browser.close();

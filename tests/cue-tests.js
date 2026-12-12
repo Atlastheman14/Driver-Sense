@@ -15,7 +15,7 @@ async function main(){
   const run = (fn, arg) => page.evaluate(fn, arg);
 
   console.log('\nThe cue list');
-  check('360 s, 50 cues', await run(() => [CONFIG.timeLimit, CONFIG.totalCues]), [360, 50]);
+  check('420 s, 50 cues', await run(() => [CONFIG.timeLimit, CONFIG.totalCues]), [420, 50]);
   check('tunnel and traffic lights are gone', await run(() => CUE_LIBRARY.filter(d => /tunnel|signals/.test(d.id)).length), 0);
   check('every cue has a category, a warning distance, a name, a tip, and a sign or a pictogram', await run(() =>
     CUE_LIBRARY.filter(d => !(CAT_LABEL[d.cat] && d.openDist >= 720 && d.label && d.tip && d.rule && (d.face || d.pict))).map(d => d.id)), []);
@@ -100,7 +100,7 @@ async function main(){
     VEHICLE = 'car';
     return out;
   });
-  check('50 careful runs all finish inside 360 s (slowest ' + runs.slowest.toFixed(0) + ')', [runs.ends, runs.slowest < 360], [{ finished: 50 }, true]);
+  check('50 careful runs all finish inside 420 s (slowest ' + runs.slowest.toFixed(0) + ')', [runs.ends, runs.slowest < 420], [{ finished: 50 }, true]);
   check('exactly one reckless driver in each', new Set(runs.reckless).size === 1 && runs.reckless[0] === 1);
   check('never before cue 12 or after cue 40 (' + Math.min(...runs.when) + '–' + Math.max(...runs.when) + ')', Math.min(...runs.when) >= 12 && Math.max(...runs.when) <= 40);
   check('no cue follows itself', runs.twice, 0);
@@ -108,21 +108,23 @@ async function main(){
   check('traffic never drives over a person or an animal', runs.overRoad, 0);
   check('lesson cards after cues 10, 20, 30 and 40 in every run', [...new Set(runs.cards)], ['10,20,30,40']);
   check('and nothing else happens while one is up', runs.cardClash, 0);
-  const human = await run(() => {                     // cruises at 68, backs off early, 6 under each limit
+  for (const [who, cruise, under] of [['a slower, more human driver', 68, 6], ['a timid driver, at 60 and well under every limit,', 60, 8]]) {
+  const human = await run(([cruise, under]) => {
     let slowest = 0, done = 0;
     for (let r = 0; r < 30; r++) {
       restart();
       simulate(() => {
         carefulDriver(); const p = G.player;
         const l = Math.min(...G.cues.filter(c => c.state === 'open' || c.state === 'inzone').map(c => c.def.zone ? c.def.zone.limit : c.def.limit || c.def.slow || 99), 99);
-        const top = Math.min(68, l - 6);
+        const top = Math.min(cruise, l - under);
         if (p.speed > top) { held.up = false; held.down = held.down || p.speed > top + 1.5; }
       });
       if (G.completed >= 50 && !G.crashed) done++; slowest = Math.max(slowest, G.t);
     }
     return [done, slowest];
-  });
-  check('a slower, more human driver finishes too (slowest ' + human[1].toFixed(0) + ' s of 360)', human[0], 30);
+  }, [cruise, under]);
+  check(who + ' finishes too (slowest ' + human[1].toFixed(0) + ' s of 420)', human[0], 30);
+  }
 
   console.log('\nLesson cards');
   for (const speed of [40, 80, 110]) check('at ' + speed + ' km/h: up for a moment, gone 0.3 s before the next cue, road empty', await run(speed => {

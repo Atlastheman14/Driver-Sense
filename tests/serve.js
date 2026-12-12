@@ -6,10 +6,11 @@
  */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const ROOT = path.resolve(__dirname, '..', 'game-v2'), PORT = 8080;
+const ROOT = path.resolve(__dirname, '..', 'game-v2');
+let port = 8080;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
                 '.css': 'text/css', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { name = '/..'; }
   const file = path.join(ROOT, name.endsWith('/') ? name + 'index.html' : name);
@@ -18,9 +19,16 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, () => {
-  console.log('On this PC:    http://localhost:' + PORT);
+});
+// already running in another window? Use the next port.
+server.on('error', e => {
+  if (e.code !== 'EADDRINUSE' || port >= 8089) throw e;
+  server.listen(++port);
+});
+server.on('listening', () => {
+  console.log('On this PC:    http://localhost:' + port);
   for (const list of Object.values(os.networkInterfaces())) for (const a of list)
-    if (a.family === 'IPv4' && !a.internal) console.log('On your phone: http://' + a.address + ':' + PORT);
+    if (a.family === 'IPv4' && !a.internal) console.log('On your phone: http://' + a.address + ':' + port);
   console.log('The phone must be on the same Wi-Fi. Ctrl+C to stop.');
 });
+server.listen(port);

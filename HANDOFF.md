@@ -149,9 +149,30 @@ New tips are in Spanish; older messages stay in English until WP5.
 
 **Notes for later work packages**
 
-- **WP4:** the score on screen counts a cue when it is announced, not when it is judged, so it dips until you reach each cue. v1 behaviour, more visible now that warnings are longer.
-- **WP6:** the score board's SQL must accept `duration_s` up to the time limit, not 300.
-- **WP7:** rain and night runs are limited to 60 km/h. A driver cruising at 60 needs about 362 s, so those runs do not fit in 360 s.
+- **WP6:** the score board's SQL must accept `duration_s` up to 420, not 300.
+
+## WP4 — Score, faults and the discount code (2026-12-11)
+
+**Decision by Norman:** the time limit is **420 s** (was 360, and 300 in the change order), so a timid driver can finish.
+
+**What changed**
+
+- **Score:** `(points − driving faults) ÷ cues judged`. It used to divide by cues *announced*, so it dipped until you reached each cue. A hazard you crash into now counts as a lost cue.
+- **`outcome()`** is the only place that decides finished, passed (80%) and discount (90%).
+- **"Tus 3 lecciones":** `topLessons()`. It shows "Tu lección" or "Tus 2 lecciones" when there are fewer than three, and no praise after a crash.
+- **Faults F5–F7** (rain and night) work but stay off until WP7 sets `G.rainRun` or `G.nightRun`.
+- **Discount code:** `refCode()`, `honduranDate()` and `newRunId()`. The run id shows on every end screen.
+- **`game-v2/verificar.html`** (new): checks a code. The game does not link to it.
+
+**The secret is public.** `SECRET` can be read in the page source, and this repo is public. The change order accepts that for a 10% promotion. **If it changes, change it in both files** (the tests compare them); older codes then stop working.
+
+**Codes need https.** Browsers only allow the code function on secure pages, so over the home Wi-Fi server (`tests/serve.js`) the end screen says it could not make one. It works on the PC and will work on the live site.
+
+**Tests added or changed**
+
+- `tests/score-tests.js` (new, 41 checks).
+- `tests/cue-tests.js`: adds a timid driver, who must finish within the time limit.
+- `tests/serve.js`: uses the next free port if 8080 is taken.
 
 ## v1 tests updated because a rule changed
 
@@ -178,6 +199,9 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 | WP2 | Once past, the overtaker pulls away at your speed + 45 km/h |
 | WP2 | Crossing into the oncoming lane shows a warning but is not a scored fault; 3 s there ends the run, as in v1 |
 | WP2 | Tips show for 3 s |
+| WP4 | Codes expire after 30 days (from the change order) |
+| WP4 | In "Tus 3 lecciones", cues that share a tip count as one lesson (left and right bend, for example) |
+| WP4 | The checking page ignores case and spaces, and reads O as 0, I and L as 1 |
 
 ## `[TUNABLE]` values moved
 
@@ -191,5 +215,5 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 
 ## Open questions
 
-- **Is 360 s enough?** Careful drivers finish in about 300 s (slowest 315 of 150 runs) and a slower one in 335 (352). A timid one, about 60 km/h and well under every limit, went over 360 s in 103 of 150 runs. 420 s would cover them, and the rain and night runs of WP7.
+- **Do codes expire after 30 days?** That is the change order's default. Norman to confirm.
 - The start screen shows **v2.0-dev** until release. Norman picks the release number in WP9.
