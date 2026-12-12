@@ -14,7 +14,7 @@ All v2 work is on branch `v2`. v1 at `game/` stays live and unchanged.
 
 `GAME` is a path relative to the repo root. The tests are for v2 only. v1's own drives are in git at `09c9a0f:tests/scoring-tests.js`.
 
-The page tests drive the Edge or Chrome already installed on the PC through `playwright-core`; `jsqr` reads the QR back. Those are the only dev dependencies. Nothing from `node_modules/` ships with the game.
+The page tests drive the Edge or Chrome already installed on the PC through `playwright-core`; `jsqr` reads the QR back. Those are the only dev dependencies. No test touches the real score board. Nothing from `node_modules/` ships with the game.
 
 ## WP0 — Branch, tests, baseline (2026-12-11)
 
@@ -150,7 +150,6 @@ New tips are in Spanish; older messages stay in English until WP5.
 
 **Notes for later work packages**
 
-- **WP6:** the score board's SQL must accept `duration_s` up to 420, not 300.
 
 ## WP4 — Score, faults and the discount code (2026-12-11)
 
@@ -204,10 +203,49 @@ New tips are in Spanish; older messages stay in English until WP5.
 
 **Notes for later work packages**
 
-- **WP6:** `cleanNick()` already applies the board's nickname rules. The board sheet and its two tabs exist and say "Tabla no disponible".
 - **WP7:** put the replay button after `#eLost`, and the Noche tile in `.pick`, which makes room for a third.
 - **WP8:** `MUTED` is kept and both mute buttons work; nothing plays yet.
 - **WP9:** kmcero.lat/juego frames the game with `allow="fullscreen; autoplay"`. Sharing and copying inside it need `allow="fullscreen; autoplay; web-share; clipboard-write"`.
+
+## WP6 — Public score board (2026-12-12)
+
+**What changed**
+
+- **End screen:** "Publicar puntaje" for finished runs only, once per run.
+- **Board:** this month and all time, top 20. Requests go out only when someone opens the board or posts; they wait 5 s at most and never throw (`askBoard()`).
+- **Nicknames:** `cleanNick()`, then `rudeName()`: words that must stand alone, and stems that count anywhere. "Vergara", "Maricela" and "Computadora" pass.
+- **Note under the nickname:** now asks players not to use their full name, because it is public and many are 14 to 17.
+
+**The database**
+
+Norman ran the change order's SQL, then this, because new Supabase projects keep tables closed and the order's SQL does not open them:
+
+```sql
+revoke all on public.scores from anon, authenticated;
+grant select (nickname, score, vehicle, night, rain, hidden, created_at) on public.scores to anon;
+grant insert (nickname, score, vehicle, duration_s, night, rain) on public.scores to anon;
+alter table public.scores drop constraint if exists scores_duration_s_check;
+alter table public.scores add constraint scores_duration_s_check check (duration_s between 60 and 420);
+notify pgrst, 'reload schema';
+```
+
+Checked against the real board: it refuses a score of 101, bad nicknames, unknown vehicles, a chosen date, hidden rows, 421 s, edits and deletions, and accepts 420 s. One test score, "Prueba" (98%), was posted through the game.
+
+**If the time limit ever changes, change `scores_duration_s_check` too.**
+
+**Hiding a score:** Supabase → Table Editor → `scores` → find the row → set `hidden` to `true` → Save. It leaves the board and nothing is deleted. Try it on "Prueba".
+
+**Anyone technical can post a made-up score.** The key is public and the board cannot watch people drive. The limits are 0 to 100, 20 posts a minute for everyone together, and hiding rows. Do not attach a prize to first place.
+
+**Where this differs from the change order** (approved in the WP6 plan)
+
+| Order | Built | Why |
+|---|---|---|
+| `limit=20` | `limit=100`, then each nickname once, 20 shown | One keen player could fill the board |
+| One post per run | Also, after a lost connection, it asks whether the score arrived before sending again | Avoids posting a run twice |
+| Insert policy checks `hidden` only | Posting a date or `hidden` is refused | A made-up date could hold the top of a month |
+
+**Tests:** `tests/board-tests.js` (new, 39 checks) uses a fake server and never touches the real board.
 
 ## v1 tests updated because a rule changed
 

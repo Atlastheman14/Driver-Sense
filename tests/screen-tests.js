@@ -92,7 +92,7 @@ async function main(){
   const used = [...script.matchAll(/\bt\('([\w.]+)'/g)].map(m => m[1]).concat([...html.matchAll(/data-t(?:-label|-alt)?="([\w.]+)"/g)].map(m => m[1]));
   // some keys are put together in the code, as in t('cue.' + id): those end in a dot here
   const whole = used.filter(k => !k.endsWith('.')), starts = used.filter(k => k.endsWith('.'));
-  const quoted = [...script.matchAll(/'((?:why|crash|over|hint|end|coach|ui|road|hud|ctl)\.\w+)'(?!:)/g)].map(m => m[1]);
+  const quoted = [...script.matchAll(/'((?:why|crash|over|hint|end|coach|ui|road|hud|ctl|board|home)\.\w+)'(?!:)/g)].map(m => m[1]);
   check('every text the code asks for exists', await page.evaluate(k => [...new Set(k)].filter(k => !TEXT[k]), whole.concat(quoted)), []);
   check('and no text is left over', await page.evaluate(([keys, starts]) => Object.keys(TEXT).filter(k => !keys.includes(k) && !starts.some(s => k.startsWith(s))), [whole.concat(quoted), starts]), []);
   check('every text has both languages, and they differ where they should', await page.evaluate(() =>

@@ -125,7 +125,14 @@
   .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .tabs button{min-height:46px;border-radius:12px;border:2px solid var(--piedra);background:transparent;font-weight:600}
   .tabs button[aria-selected=true]{background:var(--asfalto);border-color:var(--asfalto);color:var(--cal-claro)}
-  #boardList{background:var(--cal-claro);border-radius:14px;padding:22px 16px;text-align:center;color:var(--asfalto-suave)}
+  #boardList{background:var(--cal-claro);border-radius:14px;padding:6px 16px;margin:0;list-style:none}
+  #boardList .msg{padding:18px 0;text-align:center;color:var(--asfalto-suave)}
+  .rank{display:grid;grid-template-columns:2em 1fr auto auto;gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid var(--piedra)}
+  .rank:first-child{border-top:0} .rank .pos{color:var(--asfalto-suave);font-variant-numeric:tabular-nums}
+  .rank .who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .rank .veh2{font-size:13px;color:var(--asfalto-suave)}
+  .rank .pts{font:700 20px/1 var(--title);font-variant-numeric:tabular-nums}
+  .rank.me{background:var(--cal);margin:0 -16px;padding-left:12px;padding-right:16px;border-left:4px solid var(--verde)}
+  button:disabled{opacity:.55;cursor:default}
 
   /* pause */
   #scPause .page{display:flex;flex-direction:column;justify-content:center;gap:12px}
@@ -260,6 +267,9 @@
   <div id="eLost" class="card hidden"></div>
   <div id="eShare" class="hidden" style="display:grid;gap:10px">
     <label class="field"><span data-t="end.nick"></span><input id="eNick" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false"><small data-t="end.nickNote"></small></label>
+    <button class="second" id="btnPost" data-t="end.post"></button>
+    <p class="note" id="ePostNote" role="status"></p>
+    <button class="second hidden" id="btnSeeBoard" data-t="board.see"></button>
     <button class="second" id="btnShare" data-t="end.share"></button>
     <p class="note" id="eShareNote" role="status"></p>
   </div>
@@ -289,9 +299,9 @@
 </div></section>
 
 <section class="sheet hidden" id="shBoard" role="dialog" aria-labelledby="bTitle"><div class="page">
-  <div class="sheettop"><h2 id="bTitle" data-t="board.title"></h2><button class="iconbtn" data-close data-t-label="ui.close"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
+  <div class="sheettop"><h2 id="bTitle" data-t="board.heading"></h2><button class="iconbtn" data-close data-t-label="ui.close"><svg width="22" height="22" viewBox="0 0 24 24"><use href="#i-close"/></svg></button></div>
   <div class="tabs" role="tablist"><button role="tab" data-tab="month" aria-selected="true" data-t="board.month"></button><button role="tab" data-tab="all" aria-selected="false" data-t="board.all"></button></div>
-  <div id="boardList"></div>
+  <ol id="boardList" aria-live="polite"></ol>
 </div></section>
 
 <script>
@@ -320,6 +330,10 @@ const VERSION = 'v2.0-dev';
    "lightning:" + this address: if it changes, the QR must be made again (a test reads it). */
 const ZAP_ADDRESS = 'welbs41@blink.sv';
 const WHATSAPP = '50433751548';
+/* The public score board. This key is meant to be seen: the database decides what it may
+   do, which is read visible scores and add one. Never put a secret or service_role key here. */
+const SUPABASE_URL = 'https://lepjthicxnyncdnyckeg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_3xo1FbwovTpntnuzz9YI5w_agNKDafB';
 const GAME_URL = 'https://kmcero.lat/juego';       // what people share: it survives moving the game
 
 /* --- 1. CONFIG ------------------------------------------------------- */
@@ -403,10 +417,17 @@ const TEXT = {
   'home.best':      ['Tu mejor', 'Your best'],
   'home.art':       ['Una calle de Roatán vista desde arriba', 'A street in Roatán seen from above'],
   'board.title':    ['Tabla del mes', "This month's board"],
+  'board.heading':  ['Mejores puntajes', 'Best scores'],
   'board.open':     ['Ver los mejores puntajes', 'See the best scores'],
   'board.month':    ['Este mes', 'This month'],
   'board.all':      ['Todo el tiempo', 'All time'],
   'board.down':     ['Tabla no disponible', 'Leaderboard unavailable'],
+  'board.loading':  ['Cargando…', 'Loading…'],
+  'board.empty':    ['Todavía no hay puntajes. ¡Sé el primero!', 'No scores yet. Be the first!'],
+  'board.rejected': ['No se pudo publicar', "Couldn't post"],
+  'board.badName':  ['Elige otro nombre', 'Choose another name'],
+  'board.posted':   ['Publicado', 'Posted'],
+  'board.see':      ['Ver la tabla', 'See the board'],
   'ui.close':       ['Cerrar', 'Close'],
   'ui.mute':        ['Silenciar', 'Mute'],
   'ui.unmute':      ['Activar sonido', 'Sound on'],
@@ -522,7 +543,8 @@ const TEXT = {
   'end.lost':       ['Lo que perdiste ({n})', 'What you lost ({n})'],
   'end.faults':     ['Faltas de manejo (−{n})', 'Driving faults (−{n})'],
   'end.nick':       ['Tu apodo', 'Your nickname'],
-  'end.nickNote':   ['Opcional. Aparece en tu imagen para compartir.', 'Optional. It appears on your picture to share.'],
+  'end.nickNote':   ['Opcional. Aparece en tu imagen y en la tabla. No uses tu nombre completo.', "Optional. It appears on your picture and on the board. Don't use your full name."],
+  'end.post':       ['Publicar puntaje', 'Post score'],
   'end.share':      ['Compartir', 'Share'],
   'end.learn':      ['Conoce nuestros cursos', 'See our courses'],
   'end.zap':        ['Apoya con Bitcoin (Lightning)', 'Support with Bitcoin (Lightning)'],
@@ -2534,7 +2556,10 @@ function finish(reason){
   $('eCode').classList.add('hidden');
   if (r.discount) showCode(p);
   $('eShare').classList.toggle('hidden', !enough);
-  $('eShareNote').textContent = $('eCopyNote').textContent = '';
+  $('eShareNote').textContent = $('eCopyNote').textContent = $('ePostNote').textContent = '';
+  G.result = r;
+  $('btnPost').classList.toggle('hidden', !r.finished); $('btnPost').disabled = false;
+  $('btnSeeBoard').classList.add('hidden');
   SHARE = null;
   if (enough) prepareShare({ score: p, passed: r.passed, discount: r.discount });
 
@@ -2758,20 +2783,118 @@ document.getElementById('btnCoach').addEventListener('click', () => {
 });
 document.getElementById('btnHow').addEventListener('click', () => openCoach(false));
 document.getElementById('btnGuide').addEventListener('click', () => openSheet('shGuide'));
-document.getElementById('btnBoard').addEventListener('click', () => openSheet('shBoard'));
+document.getElementById('btnBoard').addEventListener('click', openBoard);
+document.getElementById('btnSeeBoard').addEventListener('click', openBoard);
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
 
-/* --- the score board: your own best here; the public one comes in WP6 --- */
+/* Your own best, from this device only. */
 function showBest(){
   const best = ownBest();
   document.getElementById('homeBest').textContent = best ? best.pct + '%' : '—';
 }
-let BOARD_TAB = 'month';
-function showBoard(){
-  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === BOARD_TAB));
-  document.getElementById('boardList').textContent = t('board.down');
+
+/* --- the public score board ---------------------------------------------
+ * Plain requests to Supabase, only when someone opens the board or posts a score. They
+ * wait 5 s at most and never throw: without the board the game is the same game. */
+const BOARD_WAIT = 5000, BOARD_FRESH = 30000;                       // ms
+async function askBoard(query, row){
+  const headers = { apikey: SUPABASE_KEY };
+  if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;    // only the older kind of key
+  if (row) { headers['Content-Type'] = 'application/json'; headers.Prefer = 'return=minimal'; }
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/scores' + query,
+      { method: row ? 'POST' : 'GET', headers, body: row ? JSON.stringify(row) : undefined, signal: stop.signal });
+    if (!r.ok) return { ok: false, refused: r.status >= 400 && r.status < 500 };
+    return { ok: true, rows: row ? [] : await r.json() };
+  } catch (e) { return { ok: false, refused: false }; }             // no connection, or too slow
+  finally { clearTimeout(timer); }
 }
-document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { BOARD_TAB = b.dataset.tab; showBoard(); }));
+
+let BOARD_TAB = 'month', MINE = null;                               // MINE: what this visit has posted
+const BOARD = { month: { state: 'none' }, all: { state: 'none' } };
+function boardQuery(tab){
+  return '?select=nickname,score,vehicle,created_at&order=score.desc,created_at.asc&limit=100'
+    + (tab === 'month' ? '&created_at=gte.' + honduranDate().slice(0, 7) + '-01T06:00:00Z' : '');      // 00:00 in Honduras
+}
+/* Each nickname once, with its best score: the rows already come best first. */
+function topTwenty(rows){
+  const seen = new Set();
+  return rows.filter(r => { const k = String(r.nickname).toLowerCase(); return !seen.has(k) && seen.add(k); }).slice(0, 20);
+}
+function openBoard(){ openSheet('shBoard'); loadBoard(BOARD_TAB); }
+async function loadBoard(tab){
+  const b = BOARD[tab];
+  if (b.state === 'loading' || (b.state === 'ready' && Date.now() - b.at < BOARD_FRESH)) return showBoard();
+  b.state = 'loading'; showBoard();
+  const got = await askBoard(boardQuery(tab));
+  if (got.ok && Array.isArray(got.rows)) Object.assign(b, { state: 'ready', at: Date.now(), rows: topTwenty(got.rows) });
+  else b.state = 'down';
+  showBoard();
+}
+function showBoard(){
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === BOARD_TAB));
+  const host = document.getElementById('boardList'), b = BOARD[BOARD_TAB];
+  const add = (parent, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; parent.appendChild(e); return e; };
+  host.innerHTML = '';
+  if (b.state !== 'ready' || !b.rows.length)
+    return void add(host, 'li', 'msg', t(b.state === 'down' ? 'board.down' : b.state === 'ready' ? 'board.empty' : 'board.loading'));
+  b.rows.forEach((r, i) => {                         // names are text, never markup
+    const mine = MINE && r.nickname === MINE.nickname && r.score === MINE.score;
+    const li = add(host, 'li', 'rank' + (mine ? ' me' : ''), '');
+    add(li, 'span', 'pos', i + 1 + '.'); add(li, 'span', 'who', r.nickname);
+    add(li, 'span', 'veh2', t(r.vehicle === 'moto' ? 'home.moto' : 'home.car')); add(li, 'span', 'pts', r.score + '%');
+  });
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { BOARD_TAB = b.dataset.tab; loadBoard(BOARD_TAB); }));
+
+/* Names nobody should have to read. WORDS must stand alone ("Vergara" and "Maricela" are
+   fine names); STEMS count anywhere, also with dots, spaces or digits in between. */
+const RUDE_STEMS = ['puta', 'puto', 'mierda', 'pendej', 'cabron', 'culer', 'malparid', 'chingad', 'chingar', 'cojones', 'hijueput', 'gonorrea',
+  'fuck', 'shit', 'bitch', 'cunt', 'nigg', 'faggot', 'asshole', 'pussy', 'whore', 'slut', 'hitler', 'porno', 'dildo'];
+const RUDE_WORDS = ['verga', 'vergas', 'marica', 'maricas', 'maricon', 'maricones', 'culo', 'culos', 'pene', 'penes', 'penis', 'pinga', 'picha', 'zorra', 'perra',
+  'tetas', 'nalgas', 'sexo', 'sex', 'sexy', 'anal', 'vagina', 'mamada', 'mamon', 'joto', 'violador', 'nazi', 'nazis', 'porn', 'dick', 'cock', 'cum', 'tits',
+  'boobs', 'rape', 'rapist', 'fag', 'twat', 'wanker', 'bastard', 'retard', 'kkk'];
+function rudeName(name){
+  const low = name.toLowerCase();
+  if (/(^|[^a-zñ])coño/.test(low)) return true;                     // before ñ becomes n: a cono is a cone
+  const plain = low.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/(com|di|re|am|im|dis)put[ao]/g, '$1');                // computadora, diputado, disputa…
+  const forms = [plain, plain.replace(/(.)\1{2,}/g, '$1')];          // and "puuuta"
+  return forms.flatMap(f => [f.replace(/\d/g, ''),
+    f.replace(/[013457]/g, d => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[d])]).some(v => {
+    const joined = v.replace(/[^a-z]/g, ''), words = v.split(/[^a-z]+/);
+    return RUDE_STEMS.some(w => joined.includes(w)) || RUDE_WORDS.some(w => words.includes(w) || joined === w);
+  });
+}
+
+/* One post per finished run. */
+async function postScore(){
+  const run = G, $ = id => document.getElementById(id);
+  if (!run.result || !run.result.finished || run.posted || run.posting) return;
+  const nickname = cleanNick($('eNick').value);
+  if (!nickname || rudeName(nickname)) { $('ePostNote').textContent = t('board.badName'); $('eNick').focus(); return; }
+  run.posting = true; $('btnPost').disabled = true; $('ePostNote').textContent = t('board.loading');
+  const row = { nickname, score: run.result.score, vehicle: VEHICLE, duration_s: clamp(Math.round(run.t), 60, CONFIG.timeLimit),
+                night: run.nightRun, rain: run.rainRun };
+  // the last try got no answer: it may have arrived all the same
+  let got = null;
+  if (run.unsure) {
+    const u = run.unsure, since = new Date(Date.now() - 36e5).toISOString().slice(0, 19) + 'Z';
+    const there = await askBoard('?select=score&nickname=eq.' + encodeURIComponent(u.nickname) + '&score=eq.' + u.score + '&vehicle=eq.' + u.vehicle
+      + '&created_at=gte.' + since + '&limit=1');
+    if (there.ok && there.rows.length) { got = { ok: true }; row.nickname = u.nickname; }
+  }
+  got = got || await askBoard('', row);
+  run.posting = false;
+  if (got.ok) { run.posted = true; MINE = { nickname: row.nickname, score: row.score }; BOARD.month.state = BOARD.all.state = 'none'; }
+  else run.unsure = got.refused ? null : row;
+  if (G !== run) return;                                            // another run has started: say nothing
+  $('btnPost').disabled = false;
+  $('btnPost').classList.toggle('hidden', got.ok); $('btnSeeBoard').classList.toggle('hidden', !got.ok);
+  $('ePostNote').textContent = t(got.ok ? 'board.posted' : got.refused ? 'board.rejected' : 'board.down');
+}
+document.getElementById('btnPost').addEventListener('click', postScore);
 
 function restart(){
   G = newState();
