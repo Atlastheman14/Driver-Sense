@@ -9,6 +9,7 @@
 'use strict';
 const fs = require('fs');
 const { GAME, FILE, launch, openGame } = require('./browser');
+const { loadDriver } = require('./driver');
 
 let pass = 0, fail = 0;
 function check(name, got, want = true){
@@ -16,34 +17,6 @@ function check(name, got, want = true){
   if (ok) { pass++; console.log('  ok   ' + name); }
   else { fail++; console.log('  FAIL ' + name + ' — got ' + JSON.stringify(got)
          + ', want ' + JSON.stringify(want)); }
-}
-
-/* Runs in the page. A careful driver with no other traffic: obeys every limit,
-   stops in the box, presses what is asked and steers round what is in its lane. */
-function driveWholeRun(){
-  G.nextTrafficY = G.nextOncomingY = 1e9; G.traffic = [];
-  const p = G.player, dt = 1 / 60;
-  for (let i = 0; i < CONFIG.timeLimit * 60 + 60 && G.phase === 'running'; i++) {
-    let target = CONFIG.openRoad - 1;
-    for (const c of G.cues) {
-      if (c.state !== 'open' && c.state !== 'inzone') continue;
-      const d = c.def;
-      const limit = d.zone ? d.zone.limit : d.limit || d.slow;
-      if (limit) target = Math.min(target, limit - 2);
-      if (d.act && !G.controls[d.act]) press(d.act);
-      if (d.kind === 'stop' && !c.stoppedInBox) {
-        const room = Math.max(0, (c.boxStart + c.boxEnd) / 2 - p.worldY);
-        target = Math.min(target, Math.sqrt(2 * 28 * room / CONFIG.pxPerKmh));
-      }
-      if (d.kind === 'hazard' && c.slot === p.slot && c.worldY - p.worldY < 500)
-        changeLane(p.slot === 0 ? 1 : -1);
-    }
-    held.down = p.speed > target + 0.5;
-    held.up = p.speed < target - 0.5;
-    G.t += dt; update(dt);
-  }
-  held.up = held.down = false;
-  return { phase: G.phase, completed: G.completed, crashed: G.crashed, pct: pct(), sid: G.sid };
 }
 
 async function main(){
@@ -75,7 +48,9 @@ async function main(){
     check('Car can be chosen', await page.evaluate(() => VEHICLE), 'car');
 
     await page.click('#btnStart');
-    const run = await page.evaluate(driveWholeRun);
+    await loadDriver(page);
+    const run = await page.evaluate(() => { simulate(carefulDriver);
+      return { phase: G.phase, completed: G.completed, crashed: G.crashed, pct: pct() }; });
     check('the scripted run reaches all 50 cues without a crash',
       [run.phase, run.completed, run.crashed], ['over', 50, null]);
     check('the end screen appears', await page.isVisible('#scEnd'));
