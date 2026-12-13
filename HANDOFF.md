@@ -309,6 +309,59 @@ Checked against the real board: it refuses a score of 101, bad nicknames, unknow
 
 **Tests:** `tests/sound-tests.js` (new, 39 checks).
 
+## WP9 — Full test and release (2026-12-13)
+
+**Players reach the game through kmcero.lat/juego, which frames `/game/` directly.** The front page of this repository does not move them: the website has to change too (`juego.html`, the English game page and both home pages).
+
+**Release order,** each step only after Norman says yes:
+
+1. Push `v2`. Nothing changes for players.
+2. Merge into `main`. v2 is live at `/game-v2/` with no link to it, still `v2.0-dev`, for testing on real phones.
+3. Switch: `VERSION` becomes `v2.0`, the front page leads to `game-v2/`, and Norman uploads the four website pages.
+
+**To go back:** undo the switch commit and upload the four old website pages. v1 stays at `/game/`.
+
+**What changed**
+
+- "Versión anterior" in the home footer opens v1. It shows once `VERSION` no longer ends in `-dev`.
+- The road is not drawn while a full page covers it. The browser had so little spare time that the picture to share took 1 to 2 s; now 0.1 to 0.4 s.
+- `tests/release-tests.js` (new, 8 checks): version, front page, v1 link and test addresses must all say the same thing.
+
+**Played in real time, complete, with sound:** car, motorcycle, English, rain, night. All 50 points, 289 to 319 s, no errors.
+
+### Acceptance list (change order §6)
+
+| Item | State |
+|---|---|
+| Tests pass; changed v1 tests listed | Proven |
+| v1 unchanged | Proven |
+| No Nostr, Olympics or Gamestr; boot works | Proven |
+| Road, bends, vehicles follow the curve | Proven; Norman approved it |
+| 300 s timer, 50 cues, 80 / 90, endings | Proven, with **420 s** (Norman, WP4) |
+| Faults F1 to F7; "Tus 3 lecciones" | Proven |
+| One second to react: dry, rain, night | Proven |
+| Every hazard beatable; pedestrian lane never a way round | Proven |
+| Honduran signs | Proven |
+| Half as many speed limits, no repeats, tunnel gone | Proven. The traffic-lights sign is gone too (Norman, WP3) |
+| One vehicle at a time; one reckless driver | Proven |
+| Ghost and lesson cards | Proven |
+| Layout, 44 px buttons, 13 px text | Proven, except 10 px labels in the HUD and on the control buttons (WP2) |
+| Turning the phone; keyboard | Proven with emulated phones |
+| Home screen; Jugar in sight | Proven |
+| End screen order, code, WhatsApp link | Proven, plus "Inicio" and the night notice (WP7) |
+| Typing never drives | Proven |
+| Share picture | Proven. **Share menu: real phones** |
+| Lightning QR | Proven |
+| Board | Proven against the real one |
+| Rain, night, replay | Proven |
+| Sound | Proven; Norman approved it. **iPhone: real phone** |
+| Brand, no crash imagery | Proven |
+| Spanish and English | Proven |
+| 60 pictures a second on a mid-range Android | **Real phone** |
+| Inside WhatsApp, Facebook and Instagram | **Real phone, after step 2** |
+| `[DEFAULT]`, `[TUNABLE]` and open questions listed | Below |
+| Nothing pushed without approval | True |
+
 ## v1 tests updated because a rule changed
 
 All in `tests/scoring-tests.js`, WP3. Still 17 cases.
@@ -356,4 +409,4 @@ All in `tests/scoring-tests.js`, WP3. Still 17 cases.
 ## Open questions
 
 - **Does the game's 10% combine with the vale** (US$5 off Km 2)? The game does not need the answer; whoever answers WhatsApp will.
-- The start screen shows **v2.0-dev** until release. Norman picks the release number in WP9.
+- The home screen shows **v2.0-dev** until the switch, then **v2.0**.

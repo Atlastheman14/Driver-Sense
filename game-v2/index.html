@@ -116,7 +116,7 @@
   .boardcard b{font:500 18px var(--title);display:block} .boardcard small{font-size:12.5px;color:var(--asfalto-suave)}
   .boardcard .best{text-align:right;font:700 26px/1.1 var(--title);font-variant-numeric:tabular-nums}
   .boardcard .best small{display:block;font:400 12.5px var(--body)}
-  .foot{margin-top:18px;padding-top:12px;border-top:1px solid var(--piedra);display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--asfalto-suave)}
+  .foot{flex-wrap:wrap;gap:0 10px;margin-top:18px;padding-top:12px;border-top:1px solid var(--piedra);display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--asfalto-suave)}
   .foot .brand{color:var(--asfalto)} .foot a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
   .ver{font-size:11px;opacity:.75;margin-left:8px;font-family:var(--body);font-weight:400}
 
@@ -256,6 +256,7 @@
     <span class="best"><span id="homeBest">—</span><small data-t="home.best"></small></span>
   </button>
   <div class="foot"><span class="brand"><img src="assets/brand/km-cero-placa-minima-verde.svg" alt="">Km Cero<span class="ver" id="verTag"></span></span>
+    <a class="hidden" id="oldVersion" href="../game/" target="_blank" rel="noopener" data-t="home.old"></a>
     <a href="https://kmcero.lat" target="_blank" rel="noopener">kmcero.lat</a></div>
 </div></main>
 
@@ -443,6 +444,7 @@ const TEXT = {
   'home.vehicle':   ['Vehículo', 'Vehicle'],
   'home.lang':      ['Idioma', 'Language'],
   'home.how':       ['¿Cómo se juega?', 'How to play'],
+  'home.old':       ['Versión anterior', 'Previous version'],
   'home.best':      ['Tu mejor', 'Your best'],
   'home.art':       ['Una calle de Roatán vista desde arriba', 'A street in Roatán seen from above'],
   'board.title':    ['Tabla del mes', "This month's board"],
@@ -1412,7 +1414,7 @@ function frame(now){
   if (G.phase === 'running') { G.t += dt; update(dt); }
   playSounds();
   if (PLAY) PLAY.t += dt * REPLAY_SPEED;
-  render();
+  if (!COVERED) render();
   requestAnimationFrame(frame);
 }
 
@@ -2951,11 +2953,13 @@ document.getElementById('btnCopy').addEventListener('click', async () => {
 
 /* --- screens and sheets ------------------------------------------------ */
 const SCREENS = ['scStart', 'scPause', 'scEnd'], SHEETS = ['shCoach', 'shGuide', 'shBoard'];
-function show(id){
+let COVERED = true;                                 // a full page hides the road: no need to draw it, and the
+function show(id){                                  // browser gets time to prepare the picture to share
+  COVERED = true;
   for (const s of SCREENS) document.getElementById(s).classList.toggle('hidden', s !== id);
   document.getElementById(id).scrollTop = 0;
 }
-function hideAll(){ setReplay(null); for (const s of [...SCREENS, ...SHEETS]) document.getElementById(s).classList.add('hidden'); }
+function hideAll(){ COVERED = false; setReplay(null); for (const s of [...SCREENS, ...SHEETS]) document.getElementById(s).classList.add('hidden'); }
 function openSheet(id){ document.getElementById(id).classList.remove('hidden'); document.getElementById(id).scrollTop = 0; }
 function closeSheets(){ for (const s of SHEETS) document.getElementById(s).classList.add('hidden'); }
 
@@ -3396,6 +3400,7 @@ place('btnPause', LAYOUT.pause);
 fitStage();
 applyLanguage();
 document.getElementById('verTag').textContent = VERSION;
+document.getElementById('oldVersion').classList.toggle('hidden', VERSION.endsWith('-dev'));      // from the release on
 /* The sign on the home screen is the game's own. */
 { const c = document.getElementById('homeSign').getContext('2d');
   c.translate(64, 64); drawSignFace(c, CUE_LIBRARY.find(d => d.id === 'pedX'), 48); }

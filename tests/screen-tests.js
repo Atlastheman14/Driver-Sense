@@ -47,7 +47,8 @@ async function main(){
     await page.evaluate(() => { closeSheets(); openSheet('shBoard'); }); await measure('board');
     await page.evaluate(() => { closeSheets(); emptyRoad(); pause(); }); await measure('pause');
     await endRun(page); await page.evaluate(() => document.getElementById('btnReplay').classList.remove('hidden')); await measure('end');
-    await page.tap('#btnEndHome'); await measure('home with the night tile');       // that run was a pass
+    await page.tap('#btnEndHome'); await page.evaluate(() => document.getElementById('oldVersion').classList.remove('hidden'));      // as released
+    await measure('home with the night tile');                                      // that run was a pass
     check(at + ': with three tiles Jugar is still in sight and no tile is too narrow for its words', await page.evaluate(() => [document.getElementById('btnStart').getBoundingClientRect().bottom <= innerHeight,
       [...document.querySelectorAll('.veh')].filter(v => v.offsetParent).map(v => [...v.querySelectorAll('span')].every(e => e.getBoundingClientRect().width <= v.clientWidth - 4))]), [true, [true, true, true]]);
     check(at + ': every button on every screen is at least 44 × 44', small, {});
@@ -129,6 +130,14 @@ async function main(){
   });
   check('nothing on any screen or on the road bypasses the text table', loose, ['canvas ALTO', 'canvas Km Cero', 'canvas Road Sense']);
   check('no script errors', page.problems, []);
+  await page.context().close();
+
+  console.log('\nBehind the screens');
+  page = await openGame(browser, phone(390, 844)); await loadDriver(page);
+  const drawn = () => page.evaluate(async () => { let n = 0; const real = window.render; window.render = () => { n++; real(); }; await new Promise(r => setTimeout(r, 300)); window.render = real; return n > 3; });
+  const covered = [await drawn()];
+  for (const go of [() => restart(), () => pause(), () => resume(), () => { emptyRoad(70); addCue('lim40', 900); simulate(() => { G.player.speed = 70; }, { seconds: 5 }); finish('over.time'); }, () => openReplay(), () => closeReplay(), () => goHome(), () => restart(), () => crash('crash.dog', 'tip.dog')]) { await page.evaluate(go); covered.push(await drawn()); }
+  check('the road is drawn while you can see it, and only then (home, run, pause, run, end, replay, end, home, run, crash)', covered, [false, true, false, true, false, true, false, false, true, true]);
   await page.context().close();
 
   console.log('\nThe end screen');
