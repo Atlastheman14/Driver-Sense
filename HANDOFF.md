@@ -329,6 +329,8 @@ Checked against the real board: it refuses a score of 101, bad nicknames, unknow
 
 **Played in real time, complete, with sound:** car, motorcycle, English, rain, night. All 50 points, 289 to 319 s, no errors.
 
+**After Norman's test (14 Dec): lit sections at night,** to rest the eyes. Street lamps now light 3,600 of every 6,400 px, and the whole scene brightens gradually among them (`DARK` 0.8, `DARK_LIT` 0.42, over about 2 s at 60 km/h). [TUNABLE] The scene gets one shade at a time: shading it along the road took 220 ms a picture on the slowed processor.
+
 ### Acceptance list (change order §6)
 
 | Item | State |

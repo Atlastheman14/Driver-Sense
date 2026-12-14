@@ -1842,7 +1842,9 @@ const SCENE = { road: '#3E3931', kerb: '#BFB29A', ground: '#DDD3C2', ped: '#A891
  * -------------------------------------------------------------------- */
 const LAMP_SPACING = 320;
 function litAt(worldY){
-  const CYCLE = 6400, LIT = 2400, RAMP = 320;
+  // at night half the road is lit, and the light comes and goes over about 2 s at 60 km/h:
+  // a rest for the eyes, without sudden jumps
+  const CYCLE = 6400, [LIT, RAMP] = G.nightRun ? [3600, 720] : [2400, 320];
   const x = ((worldY % CYCLE) + CYCLE) % CYCLE;
   if (x > LIT) return 0;
   return clamp(Math.min(x, LIT - x) / RAMP, 0, 1);
@@ -2045,11 +2047,14 @@ function drawScene(){
 /* Night: the dark is laid over the picture in thin layers, each with a hole for the
    headlights' beam, narrower every time. That gives the beam its soft edge, and costs a
    phone less than half of what one ready-made picture of darkness did. */
-const BEAM = 600, BEAM_LAYERS = 6, DARK = 0.8;
+const BEAM = 600, BEAM_LAYERS = 6, DARK = 0.8, DARK_LIT = 0.42;          // how dark: between lit sections, and in them
 function drawNight(x, angle, beam){
   const n = beam ? BEAM_LAYERS : 1, c = Math.cos(angle), k = Math.sin(angle), front = CONFIG.carH / 2;
   const at = (u, v) => ctx.lineTo(x + u * c - v * k, PLAYER_SCREEN_Y + u * k + v * c);        // from the car, turned with it
-  ctx.fillStyle = 'rgba(13,16,30,' + (1 - Math.pow(1 - DARK, 1 / n)) + ')';
+  // less dark among the street lamps. One shade for the whole picture: shading it along the
+  // road looks much the same and is far too slow for a phone.
+  const dark = lerp(DARK, DARK_LIT, ease(litAt(G.player.worldY + 150)));
+  ctx.fillStyle = 'rgba(13,16,30,' + (1 - Math.pow(1 - dark, 1 / n)) + ')';
   for (let i = 0; i < n; i++) {
     const near = 36 - i * 4, wide = 240 - i * 24;
     ctx.beginPath();
@@ -2058,10 +2063,18 @@ function drawNight(x, angle, beam){
     ctx.fill('evenodd');
   }
   lamps((lit, y, baseX, headX) => {                   // the pool of light under each street lamp
-    const pool = ctx.createRadialGradient(headX, y, 4, headX, y, 90);
-    pool.addColorStop(0, 'rgba(255,226,150,' + 0.34 * lit + ')'); pool.addColorStop(1, 'rgba(255,226,150,0)');
-    ctx.fillStyle = pool; ctx.fillRect(headX - 90, y - 90, 180, 180);
+    ctx.globalAlpha = lit; ctx.drawImage(lampPool(), headX - 130, y - 130, 260, 260); ctx.globalAlpha = 1;
   });
+}
+/* A pool of lamplight, painted once and then reused: painting it anew every time is slow. */
+let POOL = null;
+function lampPool(){
+  if (POOL) return POOL;
+  POOL = document.createElement('canvas'); POOL.width = POOL.height = 128;
+  const c = POOL.getContext('2d'), g = c.createRadialGradient(64, 64, 1, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,222,150,.4)'); g.addColorStop(0.5, 'rgba(255,222,150,.15)'); g.addColorStop(1, 'rgba(255,222,150,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  return POOL;
 }
 /* A rain run's road: darker, with the sky shining in the wet patches. */
 function drawWet(){

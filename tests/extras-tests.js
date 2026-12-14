@@ -95,20 +95,28 @@ async function main(){
     const px = (x, y) => [...ctx.getImageData(Math.round(x * cv.width / CONFIG.W), Math.round(y * cv.height / CONFIG.H), 1, 1).data].slice(0, 3);
     const out = { wrong: [], dim: [], n: 0 };
     for (const d of CUE_LIBRARY.filter(d => d.kind === 'hazard' || d.face)) {
-      const look = (kind, lights) => { road(kind, 40); G.t = 30; G.driftPhase = 1; G.controls.lights = lights; const c = addCue(d.id, 330);
+      const look = (kind, lights) => { road(kind, 40); G.player.worldY = 4800; G.t = 30; G.driftPhase = 1; G.controls.lights = lights; const c = addCue(d.id, 330);
         c.hue = '#4f8f6a'; c.tuk = false; if (c.flock) c.flock = [{ x: 0, d: 0 }]; c.state = 'open'; c.clock = d.from ? 0.9 : null; G.player.offRoad = 0; render();
         if (d.kind === 'hazard') { const b = hazardBoxes(c)[0] || { x: laneX(0) + curveX(c.worldY), y: c.worldY }; return px(b.x + CONFIG.roadLeftX - CAM_X + (d.pict === 'cones' ? -11 : 0), screenY(b.y)); }
         return px(clamp(roadX(ROAD_W + 34, c.worldY), 43.6, CONFIG.W - 43.6) + 14, screenY(c.worldY) - 22); };
       const day = look('dry', false), lit = look('night', true), dark = look('night', false), sum = a => a[0] + a[1] + a[2];
       out.n++; if (String(day) !== String(lit)) out.wrong.push([d.id, day, lit]); if (sum(day) > 60 && sum(dark) > sum(day) * 0.6) out.dim.push([d.id, day, dark]);
     }
-    road('night', 40); G.t = 30; G.driftPhase = 1; render(); const spot = () => px(slotCenterX(0, G.player.worldY + 300) + 20, screenY(G.player.worldY + 300)); const off = spot();
+    road('night', 40); G.player.worldY = 4800; G.t = 30; G.driftPhase = 1; render(); const spot = () => px(slotCenterX(0, G.player.worldY + 300) + 20, screenY(G.player.worldY + 300)); const off = spot();
     G.controls.lights = true; render(); out.beam = spot()[0] - off[0]; out.side = px(slotCenterX(2, G.player.worldY + 60), screenY(G.player.worldY + 60))[0]; out.off = off[0];
     return out;
   });
   check('with the lights on, all ' + seen.n + ' hazards and signs have their daytime colour', seen.wrong, []);
   check('with the lights off they are dark', seen.dim, []);
   check('the beam lights your lane ahead, and not the oncoming lane beside you', [seen.beam > 20, seen.side <= seen.off + 6], [true, true]);
+
+  const lampsOn = await run(() => { const at = y => { road('night', 60); G.player.worldY = y; G.t = 30; G.driftPhase = 1; render();      // the oncoming lane, well away from the beam
+      const d = ctx.getImageData(Math.round(slotCenterX(2, y + 60) * cv.width / CONFIG.W), Math.round(screenY(y + 60) * cv.height / CONFIG.H), 1, 1).data; return d[0] + d[1] + d[2]; };
+    const all = []; for (let y = 6400; y < 12800; y += 40) all.push(at(y)); const top = Math.max(...all), low = Math.min(...all), mid = (top + low) / 2;
+    G.nightRun = true; const lit = []; for (let y = 6400; y < 12800; y += 40) lit.push(litAt(y)); let jump = 0; for (let i = 1; i < lit.length; i++) jump = Math.max(jump, Math.abs(lit[i] - lit[i - 1]));
+    return { ratio: top / low, share: lit.filter(x => x > 0.5).length / lit.length, sections: lit.filter((x, i) => i && x > 0.5 && lit[i - 1] <= 0.5).length, jump }; });
+  check('street lamps light the road in sections: at least twice as bright, over 35 to 55% of it, one section every 17 s at 60', [lampsOn.ratio >= 2, lampsOn.share >= 0.35 && lampsOn.share <= 0.55, lampsOn.sections], [true, true, 1]);
+  check('the light comes and goes gently, over about 2 s at 60', lampsOn.jump < 0.07);
 
   console.log('\nUnlocking the night drive');
   const tile = () => run(() => !document.getElementById('btnNight').classList.contains('hidden'));
